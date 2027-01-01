@@ -8,8 +8,12 @@ inbjudningskoden).
 
 ## Status (2027-01-01)
 
-Repot är skapat. Inget är byggt. **Planera först och bygg ingenting förrän användaren har sagt
-ja.** Fråga innan du publicerar till `main`.
+Planen är genomgången och ordningen ändrad (se Steg). Steg 1, testet av den gemensamma
+inloggningssidan, är byggt på en gren i `KarmaDonkey/Familjeappar`. Själva appen är inte byggd.
+**Bygg inget nytt steg förrän användaren har sagt ja**, och fråga innan du publicerar till `main`.
+
+Repot är publikt. Djurens journal, ordinationer, försäkringsnummer, chipnummer, telefonnummer och
+familjens restider skrivs aldrig här, bara i appen.
 
 ## Syfte
 
@@ -24,13 +28,23 @@ Samla allt om familjens djur (tre katter och en hund) på ett ställe:
 ## Beslut (2027-01-01)
 
 - **Namn:** Pets, med repot `KarmaDonkey/Pets` (publikt, GitHub Pages), på adressen
-  https://karmadonkey.github.io/Pets/. En bricka i Familjeappar.
+  https://karmadonkey.github.io/Pets/.
+- **Ingen fristående app:** Pets öppnas från en bricka i Familjeappar (terrakotta, 🐾) och får
+  ingen egen hemskärmsikon och inget eget manifest. Brickan publiceras samtidigt som v1.0.
+  På sikt kanske ingen av familjeapparna ska vara fristående; det är inte beslutat.
+- **Ingen export eller import av säkerhetskopia.** Datan ligger i OneDrive, som därför är med
+  redan i v1.0. Det är ett medvetet undantag från `familjeappar.md`. Inget riktigt fylls i innan
+  synken fungerar.
 - **Gränssnitt på svenska**, så att en svensk djurvakt förstår allt.
 - **Allt delas** med dottern. Det finns ingen personlig del, så ingen mapp `Pets Personal`
   behövs.
 - **Lagring:** OneDrive i `FamilyApps/Pets` med Ledgers appregistrering, enligt
   `monster/onedrive.md`. Använd inbjudningsformatet från Ledger v3.26 och Abroad v2.1
-  (`#setup=<clientId>&folder=<driveId>|<itemId>`), aldrig `sharedWithMe`.
+  (`#setup=<clientId>&folder=<driveId>|<itemId>`), aldrig `sharedWithMe`. Pets har en egen
+  länk, eftersom länken pekar ut mappen, och nekar en länk till någon annan apps mapp.
+  Utgå från Abroads `onedrive.js`. Första sparningen ska använda `If-None-Match: *`, så att två
+  enheter inte skriver över varandra.
+- **Vem loggar:** främst användaren, men dottern ska också kunna. Varje post visar vem.
 - **Djurvakten får både ett vaktblad och en läslänk.** Vaktbladet kommer först: en PDF som kan
   skrivas ut eller skickas. Läslänken kommer senare: en sida som bara kan läsas och alltid är
   aktuell.
@@ -59,10 +73,16 @@ Samla allt om familjens djur (tre katter och en hund) på ett ställe:
 - **Vägningen i appen:** skriv in först din egen vikt och sedan din vikt med djuret i famnen.
   Appen räknar ut skillnaden och sparar vikten med datum. Den kan också ta vikten direkt, för
   hunden eller en vägning hos veterinären.
+- **Bättre våg rekommenderas:** en personvåg visar ofta steg om 100 g, ungefär lika mycket som en
+  katt bör gå ner på en till två veckor. En babyvåg med steg om 10 g räcker för alla djuren.
 - **Målvikt per djur** med startvikt och startdatum.
 - **Graf** över tid, med målet som en linje.
 - **Takten:** förändring per vecka i gram och procent. Appen varnar om djuret går ner snabbare
   än den takt veterinären har angett. Takten fylls i per djur och är ingen inbyggd sanning.
+  Utan angiven takt visas bara vikten, utan varningar.
+- **Fodermängden ändras aldrig av appen.** Den kan visa att veterinärens råd om en justering kan
+  vara aktuellt.
+- **Äldre vägningar** kan läggas in i efterhand med rätt datum.
 - **Påminnelse om vägning:** intervall per djur, till exempel varannan vecka, med en markering
   när en vägning är försenad.
 - **Vågens osäkerhet:** en personvåg ger grova skillnader. Visa hellre ett glidande medelvärde
@@ -71,8 +91,9 @@ Samla allt om familjens djur (tre katter och en hund) på ett ställe:
 ## Journal
 
 - **Korta poster med datum**, till exempel "kräktes", "åt dåligt", "veterinärbesök" eller
-  "bytt foder". Poster kan få foton och etiketter.
-- **Foderloggen:** bock för följd ordination per dag, eller avvikelse med en kommentar.
+  "bytt foder". Poster kan få etiketter, och foton när
+  dokumenten i OneDrive finns.
+- **Foderloggen** (byggs med vikten i v1.1): bock för följd ordination per dag, eller avvikelse med en kommentar.
 - **Filter per djur och etikett**, så att man snabbt kan plocka fram underlag inför ett
   veterinärbesök.
 
@@ -90,45 +111,55 @@ hunden. Därför finns det **en instruktion per grupp**, inte en per djur.
   egenheter, medicin, vad djuret inte får äta och kännetecken.
   Avsnittet hämtar mat, medicin och chipnummer från djurkortet, så att uppgifterna bara behöver
   skrivas in på ett ställe.
+- **Matskålarna är chipstyrda**, så att varje katt bara kommer åt sin egen mat. Bladet säger vad
+  vakten gör om en skål krånglar.
+- **En katt som inte äter är brådskande.** Det ska stå tydligt på kattbladet.
+- **Fullmakt (utreds med vaktbladet):** får vakten söka vård, upp till vilken kostnad, och vem
+  betalar?
 - **Kontakter överst:** våra telefonnummer, veterinär, jour och försäkringsnummer för
   respektive djur.
 - **Vaktbladet** görs per grupp med en knapp, som en utskrift eller PDF på svenska. Kattvakten
   får bara kattbladet och hundvakten bara hundbladet.
-- **Läslänken senare:** samma innehåll per grupp, som en fil i OneDrive som delas med en läslänk.
-  Det kräver ett eget beslut om vad som får synas.
+- **Läslänken senare:** förslaget är att vaktbladets PDF ligger i OneDrive med en fast läslänk och
+  skrivs över när den uppdateras. Behöver testas, och kräver ett eget beslut om vad som får synas.
 - **Ingen privat information** hamnar på bladet, till exempel lösenord eller portkoder, om vi
   inte själva väljer att lägga in det.
 
-## Steg
+## Steg (ny ordning 2027-01-01)
 
-1. **v1.0 Grund:** repo, manifest, ikoner, service worker, länken "← Familjeappar" och djurkort
-   med grunddata, kontakter, försäkring och mat. Sparas bara lokalt.
-2. **v1.1 OneDrive:** delad mapp, inbjudningslänk och QR-kod till dottern.
-3. **v1.2 Vikt:** vägningen i appen, mål, graf och takt.
-4. **v1.3 Journal och foder:** journalposter och foderlogg.
-5. **v1.4 Vaktinstruktioner och kalender:** grupperna Katterna och Hunden, instruktioner med
-   en gemensam del och avsnitt per djur, PDF-blad per grupp och `.ics`-export.
-6. **Senare:** läslänk för vakten, dokument och foton i OneDrive, AI-råd, och brickan i
-   Familjeappar.
+1. **Test av inloggningssidan** på en riktig iPhone (se nedan).
+2. **v1.0 Grund och OneDrive:** djurkort (grunddata, litet foto, försäkring, mat, ordination,
+   medicin och allergier), gemensamma kontakter med ring-knappar, nödvy per grupp (Katterna och
+   Hunden), synk i `FamilyApps/Pets`, inbjudningslänk och QR-kod till dottern, service worker,
+   "← Familjeappar" och brickan i Familjeappar.
+3. **v1.1 Vikt och foder:** vägning, mål, graf, takt och foderlogg.
+4. **v1.2 Vaktinstruktioner:** en gemensam del och avsnitt per djur, och ett vaktblad per grupp.
+   Klart i början av februari 2027.
+5. **v1.3 Journal och kalender:** journalposter, filter och `.ics`-export.
+6. **Senare:** läslänk för vakten, dokument och foton i OneDrive, AI-råd.
 
-## Gemensam inloggningssida (idé, inte beslutad, 2027-01-01)
+Datamodellen är förberedd för synk från början: varje post har id, ändringstid och
+raderingsstämpel. Synk, vikt och takt får automatiska tester.
 
-En tanke för att slippa Azure för varje ny app:
-- **Så fungerar det:** alla nya familjeappar loggar in via samma sida i Familjeappar, till
-  exempel `karmadonkey.github.io/Familjeappar/auth.html`. Sidan skickar sedan tillbaka till rätt
-  app, och då behövs bara en enda adress i Azure.
-- **Först ett test:** en liten testsida, provad på en riktig iPhone både i Safari och som
-  hemskärmsapp. Risken är att iPhone öppnar sidan utanför appen, så att inloggningen inte kommer
-  tillbaka. Bygg ingenting mer förrän testet har gått igenom.
-- **Om testet går igenom:** Pets och Headspace använder sidan. Om det inte går igenom läggs
-  appens adress in i Azure som vanligt.
-- **Säkerhet:** sidan får bara skicka vidare till egna appar på `karmadonkey.github.io`.
-- **Utanför:** Ledger och Abroad behåller sin egen inloggning. **Plätt (föreningsbokföringen)
-  hålls helt utanför** och ska fortsätta vara fristående.
+## Gemensam inloggningssida (beslutat att testa, 2027-01-01)
+
+För att slippa lägga till en adress i Azure för varje ny familjeapp:
+- **Så fungerar det:** appen startar inloggningen själv, men Microsoft svarar till
+  `https://karmadonkey.github.io/Familjeappar/auth.html`. Sidan läser appens namn i `state`
+  (`pets.<slump>`) och skickar svaret vidare. Appen byter koden mot en inloggning med samma
+  `redirect_uri`.
+- **Testet:** `auth-test.html` i Familjeappar, öppnas från versionsraden på startsidan. Det visar
+  om inloggningen kommer tillbaka till hemskärmsappen, om tyst inloggning fungerar och om
+  apparna delar lagring när de öppnas från Familjeappar.
+- **Återstår efter testet:** vägen tillbaka till en *annan* mapp (`/Pets/`) provas först med v1.0.
+- **Om testet inte går igenom** läggs Pets adress in i Azure som vanligt.
+- **Säkerhet:** sidan skickar bara vidare till appar i en fast lista, aldrig till en adress i länken.
+- **Utanför:** Ledger, Abroad och Headspace behåller sin egen inloggning. **Plätt
+  (föreningsbokföringen) hålls helt utanför** och ska fortsätta vara fristående.
 
 ## Användaren gör själv
 
 - **Repot:** skapat 2027-01-01 (publikt).
-- **Azure** (behövs inte om den gemensamma inloggningssidan fungerar): lägg till `https://karmadonkey.github.io/Pets/` som **Ensidesprogram** i Ledgers
-  registrering (live.com-kontot), före steg 2.
+- **Azure, för testet:** lägg till `https://karmadonkey.github.io/Familjeappar/auth.html` som
+  **Ensidesprogram** i Ledgers registrering (live.com-kontot). Ta inte bort de som redan finns.
 - **Slå på i repot:** GitHub Pages och "Automatically delete head branches".
