@@ -8,10 +8,9 @@ inbjudningskoden).
 
 ## Status (2027-01-01)
 
-**v1.0 är byggd** (djurkort, kontakter, nödvy, OneDrive, inbjudan), med brickan i Familjeappar
-v1.9. Testet av den gemensamma inloggningssidan gick igenom på iPhone 2027-01-01. Nästa steg är
-v1.1 (vikt och foder). **Bygg inget nytt steg förrän användaren har sagt ja**, och fråga innan du
-publicerar till `main`.
+**v1.0 är live**, och inloggning och delning fungerar på riktiga telefoner. **v1.1 är byggd**
+(vikt, viktplan, foderlogg). Nästa steg är v1.2 (lägg till från papper eller skärmbild).
+**Bygg inget nytt steg förrän användaren har sagt ja**, och fråga innan du publicerar till `main`.
 
 Repot är publikt. Djurens journal, ordinationer, försäkringsnummer, chipnummer, telefonnummer och
 familjens restider skrivs aldrig här, bara i appen.
@@ -21,10 +20,12 @@ familjens restider skrivs aldrig här, bara i appen.
 - `index.html`: gränssnittet. Fälten på djurkortet och kontakterna står i `ANIMAL` och `CONTACT`.
 - `core.js`: datamodell, sammanslagning och inbjudningslänkar, utan DOM och nät. Varje fält har
   en egen stämpel `[tid, vem]`. Fält och posttyper som versionen inte känner till bevaras.
+- `weight.js`: vägningar, takt, fodermängder, foderlogg och vad som ska påminnas om, utan DOM och
+  nät. Posttyperna beskrivs överst i filen.
 - `onedrive.js`: inloggning och OneDrive, från Abroad men med den gemensamma inloggningssidan.
 - `qr.js`, `vendor/jsQR`: QR-kod, ritare och läsare, från Abroad.
 - `sw.js`: nätet först, sparad kopia offline eller om nätet dröjer mer än 3 sekunder.
-- `tests/`: `npm test` (Node 22). Kör dem före varje ändring av `core.js`.
+- `tests/`: `npm test` (Node 22). Kör dem vid varje ändring av `core.js` eller `weight.js`.
 - Höj `APP_VERSION` i `index.html` och `CACHE_NAME` i `sw.js` vid varje ändring.
 - Data: `pets.json` i `FamilyApps/Pets`, kopia i `localStorage` (`pets.data.v1`). En fil som inte
   går att läsa, eller kommer från en nyare version, skrivs aldrig över.
@@ -86,30 +87,32 @@ Samla allt om familjens djur (tre katter och en hund) på ett ställe:
 
 ## Viktspårning
 
-- **Vägningen i appen:** skriv in först din egen vikt och sedan din vikt med djuret i famnen.
-  Appen räknar ut skillnaden och sparar vikten med datum. Den kan också ta vikten direkt, för
-  hunden eller en vägning hos veterinären.
-- **Bättre våg rekommenderas:** en personvåg visar ofta steg om 100 g, ungefär lika mycket som en
-  katt bör gå ner på en till två veckor. En babyvåg med steg om 10 g räcker för alla djuren.
-- **Målvikt per djur** med startvikt och startdatum.
-- **Graf** över tid, med målet som en linje.
-- **Takten:** förändring per vecka i gram och procent. Appen varnar om djuret går ner snabbare
-  än den takt veterinären har angett. Takten fylls i per djur och är ingen inbyggd sanning.
-  Utan angiven takt visas bara vikten, utan varningar.
-- **Fodermängden ändras aldrig av appen.** Den kan visa att veterinärens råd om en justering kan
-  vara aktuellt.
-- **Äldre vägningar** kan läggas in i efterhand med rätt datum.
-- **Påminnelse om vägning:** intervall per djur, till exempel varannan vecka, med en markering
-  när en vägning är försenad.
-- **Vågens osäkerhet:** en personvåg ger grova skillnader. Visa hellre ett glidande medelvärde
-  än enskilda mätningar.
+- **Två sätt att väga:** djuret ensamt på vågen, eller du själv och sedan du med djuret i famnen.
+  Upp till tre gånger, och medianen sparas. Personens egen vikt sparas aldrig, bara skillnaderna.
+- **Flera vågar:** personvåg (steg om 100 g) först, babyvåg (10 g) senare, och veterinärens våg.
+  Stegen ändras i Inställningar. Varje vägning minns sin våg.
+- **Takten** är en rät linje genom de senaste fyra veckorna, på en och samma hemmavåg. Den visas
+  först efter tre vägningar under minst två veckor. Vågar blandas aldrig, eftersom de kan skilja mer
+  än djuret går ner på flera veckor. Veterinärens vägningar syns i grafen men räknas inte in.
+- **Felmarginalen** mellan två vägningar är två standardavvikelser av avrundningen, minst 50 g.
+- **Viktplan per djur** med veterinärens siffror: start, mål, takt, gräns, hur mycket fodret får
+  sänkas, vägningsintervall och återbesök. Inget av det är inbyggt. Utan plan visas bara vikten.
+- **Tvåveckorskontrollen** jämför med en vägning minst två veckor tidigare, efter den senaste
+  ändringen av fodret. Är vågen för grov för att avgöra saken säger appen det i stället för att
+  föreslå en sänkning.
+- **Fodermängden ändras aldrig av appen.** En ny mängd får ett startdatum, och de gamla finns kvar.
+  Gällande mängd ersätter fältet "Mängd per dag" på djurkortet och i nödvyn.
+- **Graf** med mållinje, trend och markering när fodret ändrades. Vågarna har olika form på punkten.
+- **Påminnelser** visas på startsidan, det allvarligaste först. Inga aviseringar.
 
 ## Journal
 
 - **Korta poster med datum**, till exempel "kräktes", "åt dåligt", "veterinärbesök" eller
   "bytt foder". Poster kan få etiketter, och foton när
   dokumenten i OneDrive finns.
-- **Foderloggen** (byggs med vikten i v1.1): bock för följd ordination per dag, eller avvikelse med en kommentar.
+- **Foderloggen** (v1.1): ett tryck per dag och djur: bara torrfoder, med blötmat, "åt lite eller
+  inget" (med varning och ring-knapp) eller avvikelse med kommentar. En post per djur och dag, även
+  om båda loggar. Missade dagar står som "inte loggat" och kan fyllas i efteråt.
 - **Filter per djur och etikett**, så att man snabbt kan plocka fram underlag inför ett
   veterinärbesök.
 
@@ -148,14 +151,31 @@ hunden. Därför finns det **en instruktion per grupp**, inte en per djur.
    medicin och allergier), gemensamma kontakter med ring-knappar, nödvy per grupp (Katterna och
    Hunden), synk i `FamilyApps/Pets`, inbjudningslänk och QR-kod till dottern, service worker,
    "← Familjeappar" och brickan i Familjeappar.
-3. **v1.1 Vikt och foder:** vägning, mål, graf, takt och foderlogg.
-4. **v1.2 Vaktinstruktioner:** en gemensam del och avsnitt per djur, och ett vaktblad per grupp.
+3. **v1.1 Vikt och foder (byggd):** vägning, viktplan, graf, takt och foderlogg.
+4. **v1.2 Lägg till från papper eller skärmbild** (se nedan).
+5. **v1.3 Vaktinstruktioner:** en gemensam del och avsnitt per djur, och ett vaktblad per grupp.
    Klart i början av februari 2027.
-5. **v1.3 Journal och kalender:** journalposter, filter och `.ics`-export.
-6. **Senare:** läslänk för vakten, dokument och foton i OneDrive, AI-råd.
+6. **v1.4 Journal och kalender:** journalposter, filter och `.ics`-export.
+7. **Senare:** läslänk för vakten, dokument och foton i OneDrive, AI-råd.
 
 Datamodellen är förberedd för synk från början: varje post har id, ändringstid och
 raderingsstämpel. Synk, vikt och takt får automatiska tester.
+
+## Lägg till från papper eller skärmbild (v1.2, planerad)
+
+- **Källor:** veterinären, Jordbruksverket, försäkringsbolaget och annat om djuren.
+- **Inmatning:** inklistrad text eller skärmbild, bilder från Foton, kameran eller PDF. Flera bilder
+  åt gången.
+- **Claude sorterar** uppgifterna med nyckeln i `familjeappar.json`, som i Abroad (`ai.js`). Ingen ny
+  nyckel. Nyckeln delas inte med dottern om användaren inte väljer det.
+- **Alltid granskning:** appen visar vad som är nytt och vad som ändras, och inget sparas förrän
+  användaren har godkänt. Det som saknas i underlaget lämnas tomt. Krockar visas, inget skrivs över
+  i tysthet.
+- **Rätt djur** hittas på chipnummer och namn. Vid osäkerhet frågar appen.
+- **Personuppgifter** om ägaren (namn, adress, personnummer) sparas inte. Appen säger att hela
+  bilden skickas till Claude.
+- **Den avlästa texten** sparas på djuret, utan personuppgifter. Bilden sparas inte förrän dokument i
+  OneDrive finns.
 
 ## Gemensam inloggningssida (testad och i bruk, 2027-01-01)
 
@@ -167,8 +187,7 @@ För att slippa lägga till en adress i Azure för varje ny familjeapp:
 - **Testresultat (iOS 18.7, hemskärmsapp):** inloggning och tyst inloggning fungerar, och
   apparna delar lagring när de öppnas från Familjeappar. Pets föreslår därför kontot från Abroad
   eller Ledger och loggar in tyst första gången.
-- **Återstår:** vägen tillbaka till en *annan* mapp (`/Pets/`) provas på iPhone med v1.0. Om den
-  inte fungerar läggs Pets adress in i Azure som vanligt.
+- **Vägen tillbaka till en annan mapp** (`/Pets/`) fungerar också, provat med v1.0.
 - **Säkerhet:** sidan skickar bara vidare till appar i en fast lista, aldrig till en adress i länken.
 - **Utanför:** Ledger, Abroad och Headspace behåller sin egen inloggning. **Plätt
   (föreningsbokföringen) hålls helt utanför** och ska fortsätta vara fristående.
