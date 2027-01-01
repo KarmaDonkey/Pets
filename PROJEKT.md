@@ -161,7 +161,8 @@ hunden. Därför finns det **en instruktion per grupp**, inte en per djur.
 3. **v1.1 Vikt och foder (byggd):** vägning, viktplan, graf, takt och foderlogg.
 4. **v1.2 Lägg till från papper eller skärmbild (byggd)** (se nedan).
 5. **v1.3 Vaktinstruktioner och pärm:** en gemensam del och avsnitt per djur, ett vaktblad per grupp,
-   och hela appen som en utskrivbar pärm (se nedan).
+   och hela appen som en utskrivbar pärm (se nedan). Båda sparas också som PDF i OneDrive.
+   Förslag: läget "Inte min dator" byggs som ett eget steg före det här.
    Klart i början av februari 2027.
 6. **v1.4 Journal och kalender:** journalposter, filter och `.ics`-export.
 7. **Senare:** läslänk för vakten, dokument och foton i OneDrive, AI-råd.
@@ -194,7 +195,25 @@ raderingsstämpel. Synk, vikt och takt får automatiska tester.
 - **Två syften:** att skriva ut och ha med på resan utan att vara beroende av telefonen, och att ha
   allt kvar om appen slutar användas. Uppgifterna ska inte vara inlåsta.
 - Samma utskriftslayout som vaktbladet. Det är inte en säkerhetskopia och går inte att läsa in igen.
-- Att avgöra: om några delar ska gå att välja bort, och om PDF:en också ska sparas i OneDrive.
+- **Sparas också i OneDrive:** vaktbladet per grupp, och gärna pärmen, läggs som PDF i
+  `FamilyApps/Pets`, så att de går att läsa på onedrive.com från vilken dator som helst. Appen måste
+  då skapa PDF-filen själv. Telefonens utskrift kan inte lämna filen till appen.
+- Bladet visar när det skapades, och appen säger till när uppgifterna har ändrats sedan dess.
+- Att avgöra: om några delar ska gå att välja bort.
+
+## Läget "Inte min dator" (gemensam regel 2027-01-01, inte byggt)
+
+Reglerna står i `konventioner/familjeappar.md` i projekt-nav, under "Nödåtkomst utan telefon".
+Förslaget är att bygga det som ett eget steg före vaktbladet, eftersom det ändrar hur appen sparar
+och loggar in. Det väntar på användarens ja. För Pets betyder det:
+- Valet görs **innan** man loggar in och syns hela tiden medan det är på.
+- Uppgifter och inloggning finns bara i minnet: inget i `localStorage`, ingen `sw.js`, ingen cache
+  och ingen sparad Claude-nyckel. Det är säkrare än att städa efteråt, för en flik kan stängas utan
+  att appen hinner städa. Bara det som behövs för att komma tillbaka från Microsoft ligger kort i
+  `sessionStorage`.
+- Ändringar som inte har hunnit till OneDrive går förlorade om fliken stängs, så appen varnar.
+- Utloggning tar bort allt som Pets har sparat och loggar även ut från Microsoft.
+- Påminnelse: använd privat fönster och svara nej på "Håll mig inloggad".
 
 ## Gemensam inloggningssida (testad och i bruk, 2027-01-01)
 
