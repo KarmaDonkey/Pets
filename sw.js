@@ -1,5 +1,5 @@
-var CACHE_NAME = 'pets-v1.0';
-var APP_SHELL = ['./', './index.html', './core.js', './onedrive.js', './qr.js', './vendor/jsQR-1.4.0.js'];
+var CACHE_NAME = 'pets-v1.1';
+var APP_SHELL = ['./', './index.html', './core.js', './onedrive.js', './weight.js', './qr.js', './vendor/jsQR-1.4.0.js'];
 
 self.addEventListener('install', function (e) {
   self.skipWaiting();

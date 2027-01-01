@@ -79,6 +79,31 @@
   .qr svg { display: block; width: 100%; height: auto; }
   video { width: 100%; border-radius: 12px; background: #000; }
   ol { padding-left: 22px; margin: 0 0 12px; }
+  .notice { border-left: 5px solid var(--accent); }
+  .notice.bad { border-left-color: var(--danger); }
+  .notice p:last-child { margin: 0; }
+  .big { font: 600 30px/1.2 'IBM Plex Sans', -apple-system, system-ui, sans-serif; margin: 0; }
+  .choices { display: grid; gap: 8px; margin-top: 8px; }
+  .choices .btn { min-height: 48px; }
+  .log { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--hairline); }
+  .log:first-of-type { border-top: 0; }
+  .log .btn { min-height: 44px; flex: none; }
+  .log > div { min-width: 0; overflow-wrap: anywhere; }
+  .chart { margin: 12px 0 4px; }
+  .chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+  .chart text { font: 11px 'IBM Plex Sans', -apple-system, system-ui, sans-serif; fill: var(--ink-soft); }
+  .chart .grid { stroke: var(--hairline); stroke-width: 1; }
+  .chart .target { stroke: var(--ink-soft); stroke-width: 1.5; stroke-dasharray: 2 4; }
+  .chart .food { stroke: var(--ink-soft); stroke-width: 1; opacity: .55; }
+  .chart .line { fill: none; stroke: var(--accent); stroke-width: 1.5; opacity: .45; }
+  .chart .trend { stroke: var(--accent); stroke-width: 2.5; }
+  .chart .dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+  .chart .dot.vet { fill: var(--surface); stroke: var(--accent); }
+  .chart .dot.on { stroke: var(--ink); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--ink-soft); }
+  .chart .legend svg { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
+  .legend span { white-space: nowrap; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 </style>
 </head>
 <body>
@@ -88,8 +113,9 @@
 <script type="module">
 import * as core from './core.js';
 import { createOneDrive } from './onedrive.js';
+import * as wt from './weight.js';
 
-const APP_VERSION = 'v1.0';
+const APP_VERSION = 'v1.1';
 const STORE = 'pets.data.v1';
 const FOLDER = 'Pets', FILE = 'pets.json';
 const BASE = location.origin + location.pathname.replace(/index\.html$/, '');
@@ -126,6 +152,22 @@ const CONTACT = [['', [
   ['role', 'Typ', 'select', { options: ROLES, required: true }], ['name', 'Namn', 'text', { required: true }],
   ['phone', 'Telefon', 'tel'], ['address', 'Adress', 'area'], ['web', 'Webbplats', 'url'],
   ['notes', 'Anteckningar', 'area', { hint: 'Till exempel öppettider. Skriv inga lösenord här.' }]]]];
+
+// The vet's numbers. All are optional: without a pace there are no verdicts, only the weight.
+const PLAN = [['Mål', [
+  ['start', 'Startvikt (kg)', 'kg'], ['startDate', 'Startdatum', 'date'], ['target', 'Målvikt (kg)', 'kg']]],
+['Takt från veterinären', [
+  ['rateMin', 'Lägsta takt (% per vecka)', 'num'], ['rateMax', 'Högsta önskade takt (% per vecka)', 'num'],
+  ['rateStop', 'Aldrig mer än (% per vecka)', 'num']]],
+['Om vikten inte går ner', [
+  ['cutMin', 'Sänk fodret med minst (%)', 'num'], ['cutMax', 'Sänk fodret med högst (%)', 'num']]],
+['Uppföljning', [
+  ['weighEvery', 'Väg var … dag', 'num', { hint: '14 betyder varannan vecka.' }],
+  ['revisitBy', 'Återbesök senast', 'date'], ['revisitNote', 'Om återbesöket', 'area']]]];
+const RATION = [['', [
+  ['from', 'Gäller från', 'date', { required: true }], ['dry', 'Bara torrfoder (g per dag)', 'num'],
+  ['mixDry', 'Med blötmat: torrfoder (g per dag)', 'num'], ['mixWet', 'Med blötmat: påsar per dag', 'num'],
+  ['kcal', 'Energi (kcal per dag)', 'num'], ['notes', 'Anteckningar', 'area']]]];
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -250,11 +292,16 @@ function show(rec, [key, , type, o]) {
   const v = rec.f[key];
   if (v === undefined || v === null || v === '') return '';
   if (type === 'date') return showDate(v) + (key === 'birth' && core.age(v, today()) ? ' (' + core.age(v, today()) + ')' : '');
+  if (type === 'kg') return wt.showKg(v, 100);
+  if (type === 'num') return String(v).replace('.', ',');
   if (type === 'select') return (o.options.find((x) => x[0] === v) || ['', v])[1];
   return String(v);
 }
+// The amount in force in the food log replaces what was typed on the card, so there is only one truth.
+const ration = (a) => wt.rationAt(doc, a.id, today());
 function facts(rec, fields) {
-  const rows = fields.map((f) => [f[1], show(rec, f)]).filter((r) => r[1]);
+  const now = rec.kind === 'animal' && ration(rec) ? wt.rationText(ration(rec)) : '';
+  const rows = fields.map((f) => [f[1], f[0] === 'foodAmount' && now ? now : show(rec, f)]).filter((r) => r[1]);
   return rows.length ? '<dl>' + rows.map((r) => '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>').join('') + '</dl>' : '';
 }
 function photo(a, big) {
@@ -296,6 +343,7 @@ function homePage() {
   let html = '<div class="top"><a href="https://karmadonkey.github.io/Familjeappar/">← Familjeappar</a><a href="#settings">Inställningar</a></div><h1>Pets</h1><div id="status"></div>';
   const all = animals();
   if (!all.length) html += '<div class="card"><p>Här samlas allt om familjens djur.</p><p class="soft">Lägg till ett djur, eller logga in för att hämta familjens uppgifter.</p></div>';
+  html += todoHtml(all) + feedToday(all);
   GROUPS.forEach((g) => {
     const mine = animals(g.id);
     if (!mine.length) return;
@@ -312,12 +360,146 @@ function animalPage(id) {
   if (!a) return top('#', 'Pets') + '<p>Djuret finns inte längre.</p>';
   let html = top('#', 'Pets', '<button class="btn" data-do="edit-animal">Redigera</button>') + '<div id="status"></div><div class="head">' + photo(a, true) + '<h1>' + esc(a.f.name) + '</h1></div>';
   if (a.f.archived === 'y') html += '<p class="soft">Arkiverad. Syns inte på startsidan eller i nödinformationen.</p>';
+  else html += todoHtml([a]) + feedToday([a]);
+  html += weightCard(a) + planCard(a);
   ANIMAL.forEach(([title, fields]) => {
     const body = facts(a, fields.filter((f) => f[0] !== 'name'));
     if (body) html += '<section class="card"><h3>' + title + '</h3>' + body + '</section>';
   });
   return html + changedLine(a);
 }
+// ---------- weight and food ----------
+const scaleName = (id) => (wt.SCALES.find((x) => x.id === id) || { name: 'Okänd våg' }).name;
+const kg = (w) => wt.showKg(w.f.grams, w.f.method === 'hold' ? 100 : wt.scaleStep(doc, w.f.scale));
+const pct = (n) => Math.abs(n).toFixed(1).replace('.', ',') + ' %';
+const shortDate = (v) => new Date(v + 'T12:00:00').toLocaleDateString('sv-SE', { weekday: 'short', day: 'numeric', month: 'short' });
+const vetCalls = () => contacts().filter((c) => (c.f.role === 'vet' || c.f.role === 'emergency') && core.telHref(c.f.phone))
+  .map((c) => '<div class="contact" style="margin-top:10px"><div>' + esc(c.f.name) + '</div>' + callBtn(c) + '</div>').join('');
+
+function noticeHtml(a, n) {
+  const plan = wt.planOf(doc, a.id), name = esc(a.f.name);
+  let bad = false, title = '', text = '', extra = '';
+  if (n.code === 'little') {
+    bad = true; extra = vetCalls();
+    title = name + ' har ätit lite eller inget' + (n.days > 1 ? ' två dagar i rad' : '');
+    text = groupOf(a).id === 'cats' ? 'Katter kan bli allvarligt sjuka redan efter 1–2 dagar utan mat. Kontakta veterinären' + (n.days > 1 ? ' nu.' : ' om det fortsätter.') : 'Kontakta veterinären om det fortsätter.';
+  } else if (n.code === 'fast') {
+    bad = true; title = name + ' går ner för fort'; extra = vetCalls();
+    text = 'Takten är över ' + pct(plan.rateStop) + ' per vecka, som är gränsen i viktplanen. Kontakta veterinären.';
+  } else if (n.code === 'not') {
+    const now = ration(a), cut = now && now.f.dry > 0 && plan.cutMax > 0 ? wt.cutRange(now.f.dry, plan.cutMin || 0, plan.cutMax) : null;
+    title = name + ' har inte gått ner som planerat';
+    text = plan.cutMax > 0 ? 'Veterinärens råd är att sänka fodret med ' + (plan.cutMin ? String(plan.cutMin).replace('.', ',') + '–' : '') + String(plan.cutMax).replace('.', ',') + ' %' +
+      (cut ? ', från ' + String(now.f.dry).replace('.', ',') + ' g till ' + (cut[0] === cut[1] ? '' : cut[0] + '–') + cut[1] + ' g torrfoder' : '') + '. Du ändrar själv mängden.' : 'Rådgör med veterinären om fodermängden.';
+  } else if (n.code === 'unsure') {
+    title = name + ': för tidigt att säga om vikten går ner';
+    text = 'Skillnaden är mindre än vågens felmarginal. Väg igen om en vecka innan du ändrar fodret.';
+  } else if (n.code === 'near') { title = name + ' är nära målvikten'; text = plan.revisitNote ? esc(plan.revisitNote) : 'Dags att boka återbesök.'; }
+  else if (n.code === 'revisit') { title = name + ': återbesök senast ' + esc(showDate(n.date)); text = plan.revisitNote ? esc(plan.revisitNote) : ''; }
+  else if (n.code === 'weigh') {
+    title = 'Dags att väga ' + name;
+    text = n.first ? 'Den första vägningen hemma blir utgångspunkten för de andra.' : n.date < today() ? 'Skulle ha gjorts ' + esc(showDate(n.date)) + '.' : '';
+    extra = '<button class="btn" data-do="weigh" data-id="' + esc(a.id) + '">Väg</button>';
+  }
+  return '<div class="card notice' + (bad ? ' bad' : '') + '"><h3>' + title + '</h3>' + (text ? '<p>' + text + '</p>' : '') + extra + '</div>';
+}
+function todoHtml(list) {
+  const all = list.flatMap((a) => wt.notices(doc, a.id, today()).map((n) => [a, n]));
+  const bad = (x) => (x[1].code === 'little' || x[1].code === 'fast' ? 0 : 1);
+  return all.sort((x, y) => bad(x) - bad(y)).map(([a, n]) => noticeHtml(a, n)).join('');
+}
+const FEED = { little: 'Åt lite eller inget', other: 'Avvikelse' };
+function feedText(post) { return (FEED[post.f.choice] ? FEED[post.f.choice] : post.f.amount || 'Enligt plan') + (post.f.note ? ': ' + post.f.note : ''); }
+function feedButtons(a, date, r) {
+  const b = (id, text) => '<button class="btn" data-do="feed" data-id="' + esc(a.id) + '" data-date="' + date + '" data-choice="' + id + '">' + esc(text) + '</button>';
+  return '<div class="choices">' + wt.choices(r).map((c) => b(c.id, c.text)).join('') + '<div class="row">' + b('little', FEED.little) + b('other', FEED.other) + '</div></div>';
+}
+function feedToday(list) {
+  const mine = list.filter((a) => ration(a));
+  if (!mine.length) return '';
+  return '<section class="card"><h3>Mat i dag</h3>' + mine.map((a) => {
+    const p = wt.feedOn(doc, a.id, today());
+    return p ? '<div class="log"><div><b>' + esc(a.f.name) + '</b><br>' + esc(feedText(p)) + (core.lastChange(p).who ? ' <span class="soft">(' + esc(core.lastChange(p).who) + ')</span>' : '') + '</div><button class="btn" data-do="feed-day" data-id="' + esc(a.id) + '" data-date="' + today() + '">Ändra</button></div>'
+      : '<div style="padding:8px 0"><b>' + esc(a.f.name) + '</b>' + feedButtons(a, today(), ration(a)) + '</div>';
+  }).join('') + '</section>';
+}
+function trendText(a) {
+  const t = wt.trend(doc, a.id), plan = wt.planOf(doc, a.id);
+  if (!t) return wt.homeSeries(doc, a.id).length ? 'För tidigt att säga något om takten. Det behövs tre vägningar på samma våg under minst två veckor.' : '';
+  const size = Math.abs(t.perWeek) + ' g per vecka (' + pct(t.percent) + ')', down = -t.percent;
+  if (Math.abs(t.percent) < 0.1) return 'Vikten står still.';
+  let text = (down > 0 ? 'Går ner ' : 'Går upp ') + size + '.';
+  if (down > 0 && plan.rateMin > 0 && plan.rateMax > 0 && !(plan.rateStop > 0 && down > plan.rateStop))
+    text += down < plan.rateMin ? ' Långsammare än planen.' : down > plan.rateMax ? ' Snabbare än planen, men under gränsen.' : ' Enligt planen.';
+  return text;
+}
+function weightCard(a) {
+  const all = wt.weights(doc, a.id), last = all[all.length - 1], plan = wt.planOf(doc, a.id);
+  let html = '<section class="card"><h3>Vikt</h3>';
+  if (last) html += '<p class="big">' + kg(last) + '</p><p class="soft">' + esc(showDate(last.f.date)) + ', ' + scaleName(last.f.scale).toLowerCase() + (plan.target > 0 ? '. Mål ' + wt.showKg(plan.target, 100) : '') + '</p>' + (all.length > 1 ? chart(a) : '') + '<p>' + trendText(a) + '</p>';
+  else html += '<p class="soft">Inga vägningar än.</p>';
+  return html + '<div class="row"><button class="btn main" data-do="weigh" data-id="' + esc(a.id) + '">Väg</button>' + (last || ration(a) ? '<a class="btn" href="#log/' + esc(a.id) + '">Alla vägningar' + (ration(a) ? ' och foder' : '') + '</a>' : '') + '</div></section>';
+}
+function planCard(a) {
+  const has = doc.records.some((x) => x.id === 'plan-' + a.id), r = ration(a), next = wt.rations(doc, a.id).find((x) => x.f.from > today());
+  if (!has && !r && !next) return '<button class="btn full" data-do="plan">Lägg till viktplan</button><button class="btn full" data-do="ration">Lägg till fodermängd</button>';
+  const rec = { kind: 'plan', f: wt.planOf(doc, a.id) };
+  return '<section class="card"><h3>Viktplan</h3>' + (r ? '<dl><dt>Foder per dag sedan ' + esc(showDate(r.f.from)) + '</dt><dd>' + esc(wt.rationText(r) || 'Ingen mängd angiven') + (r.f.kcal ? ' (' + String(r.f.kcal).replace('.', ',') + ' kcal)' : '') + (r.f.notes ? '\n' + esc(r.f.notes) : '') + '</dd></dl>' : '') +
+    (next ? '<dl><dt>Från ' + esc(showDate(next.f.from)) + '</dt><dd>' + esc(wt.rationText(next)) + '</dd></dl>' : '') +
+    '<div style="margin-top:10px">' + facts(rec, PLAN.flatMap((g) => g[1])) + '</div><div class="row" style="margin-top:12px"><button class="btn" data-do="plan">' + (has ? 'Ändra planen' : 'Lägg till mål') + '</button><button class="btn" data-do="ration">' + (r ? 'Ny fodermängd' : 'Lägg till foder') + '</button></div></section>';
+}
+function logPage(id) {
+  const a = find(id, 'animal');
+  if (!a) return top('#', 'Pets') + '<p>Djuret finns inte längre.</p>';
+  const ws = wt.weights(doc, id).reverse(), days = wt.feedDays(doc, id, today(), 30), rs = wt.rations(doc, id).reverse();
+  const btn = (act, rid) => '<button class="btn" data-do="' + act + '" data-id="' + esc(rid) + '">Ändra</button>';
+  return top('#animal/' + esc(id), esc(a.f.name)) + '<h1>Vikt och foder</h1><div id="status"></div><section class="card"><h3>Vägningar</h3>' +
+    (ws.map((w) => '<div class="log"><div><b>' + kg(w) + '</b><br><span class="soft">' + esc(showDate(w.f.date)) + ', ' + scaleName(w.f.scale).toLowerCase() + (w.f.method === 'hold' ? ', i famnen' : '') + (core.lastChange(w).who ? ', ' + esc(core.lastChange(w).who) : '') + '</span>' + (w.f.note ? '<br>' + esc(w.f.note) : '') + '</div>' + btn('edit-weight', w.id) + '</div>').join('') || '<p class="soft">Inga vägningar än.</p>') +
+    '<button class="btn full" style="margin:12px 0 0" data-do="weigh" data-id="' + esc(id) + '">Lägg till vägning</button></section>' +
+    (rs.length ? '<section class="card"><h3>Fodermängder</h3>' + rs.map((x) => '<div class="log"><div><b>Från ' + esc(showDate(x.f.from)) + '</b><br>' + esc(wt.rationText(x)) + '</div>' + btn('edit-ration', x.id) + '</div>').join('') + '</section>' : '') +
+    (days.length ? '<section class="card"><h3>Foderlogg</h3><p class="soft">Loggat ' + days.filter((d) => d.post).length + ' av de senaste ' + days.length + (days.length === 1 ? ' dagen' : ' dagarna') + '.</p>' + days.map((d) => '<div class="log"><div><b>' + esc(shortDate(d.date)) + '</b><br>' + (d.post ? esc(feedText(d.post)) : '<span class="soft">Inte loggat</span>') + '</div><button class="btn" data-do="feed-day" data-id="' + esc(id) + '" data-date="' + d.date + '">' + (d.post ? 'Ändra' : 'Logga') + '</button></div>').join('') + '</section>' : '');
+}
+
+// Weight over time. One colour; the scale is told by the shape of the mark.
+const SHAPES = { person: 'M0-5a5 5 0 1 0 .01 0z', baby: 'M0-6L6 0 0 6-6 0z', vet: 'M-4.5-4.5h9v9h-9z' };
+const mark = (scale, x, y, extra = '') => '<path class="dot ' + (scale === 'vet' ? 'vet' : '') + '" d="' + (SHAPES[scale] || SHAPES.person) + '" transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')"' + extra + '/>';
+function chart(a) {
+  const ws = wt.weights(doc, a.id), plan = wt.planOf(doc, a.id), t = wt.trend(doc, a.id);
+  const W = 340, H = 210, L = 40, R = 10, T = 22, B = 24;
+  const d0 = wt.dayNo(ws[0].f.date), d1 = Math.max(wt.dayNo(ws[ws.length - 1].f.date), d0 + 14);
+  const vals = ws.map((w) => w.f.grams).concat(plan.target > 0 ? [plan.target] : []);
+  const lo = Math.min(...vals), hi = Math.max(...vals), step = [50, 100, 200, 500, 1000, 2000, 5000].find((s) => (hi - lo) / s <= 4) || 10000;
+  const y0 = Math.max(0, Math.floor((lo - step * .3) / step) * step), y1 = Math.ceil((hi + step * .3) / step) * step;
+  const X = (d) => L + 8 + (d - d0) / (d1 - d0) * (W - L - R - 16), Y = (g) => T + (y1 - g) / (y1 - y0) * (H - T - B);
+  let g = '';
+  for (let v = y0; v <= y1; v += step) g += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end">' + (v / 1000).toFixed(step < 100 ? 2 : 1).replace('.', ',') + '</text>';
+  const label = (d) => new Date(wt.addDays('1970-01-01', d) + 'T12:00:00').toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' });
+  g += '<text x="' + L + '" y="' + (H - 6) + '">' + label(d0) + '</text><text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end">' + label(d1) + '</text>';
+  let lastX = -99;
+  wt.rations(doc, a.id).forEach((r) => {
+    const d = wt.dayNo(r.f.from); if (d < d0 || d > d1) return;
+    const x = X(d); g += '<line class="food" x1="' + x + '" x2="' + x + '" y1="' + T + '" y2="' + (H - B) + '"/>';
+    if (r.f.dry > 0 && x - lastX > 42) { g += '<text x="' + Math.min(x, W - R - 14) + '" y="' + (T - 8) + '" text-anchor="middle">' + String(r.f.dry).replace('.', ',') + ' g</text>'; lastX = x; }
+  });
+  if (plan.target > 0) g += '<line class="target" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(plan.target) + '" y2="' + Y(plan.target) + '"/><text x="' + (W - R) + '" y="' + (Y(plan.target) - 5) + '" text-anchor="end">Mål</text>';
+  const used = wt.SCALES.filter((s) => ws.some((w) => w.f.scale === s.id));
+  used.filter((s) => s.id !== 'vet').forEach((s) => { const p = ws.filter((w) => w.f.scale === s.id).map((w) => X(wt.dayNo(w.f.date)).toFixed(1) + ',' + Y(w.f.grams).toFixed(1)); if (p.length > 1) g += '<polyline class="line" points="' + p.join(' ') + '"/>'; });
+  if (t) g += '<line class="trend" x1="' + X(wt.dayNo(t.from.date)) + '" y1="' + Y(t.from.grams) + '" x2="' + X(wt.dayNo(t.to.date)) + '" y2="' + Y(t.to.grams) + '"/>';
+  ws.forEach((w) => { g += mark(w.f.scale, X(wt.dayNo(w.f.date)), Y(w.f.grams), ' data-x="' + X(wt.dayNo(w.f.date)).toFixed(1) + '" data-say="' + esc(kg(w) + ', ' + showDate(w.f.date) + ', ' + scaleName(w.f.scale).toLowerCase()) + '"'); });
+  return '<div class="chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Vikt över tid för ' + esc(a.f.name) + '. Alla värden finns i listan över vägningar.">' + g + '</svg>' +
+    '<div class="legend">' + (used.length > 1 ? used.map((s) => '<span><svg viewBox="-7 -7 14 14">' + mark(s.id, 0, 0) + '</svg> ' + s.name + '</span>').join('') : '') +
+    (t ? '<span><svg viewBox="0 0 14 14"><line class="trend" x1="0" x2="14" y1="7" y2="7" stroke="currentColor"/></svg> Trend, 4 veckor</span>' : '') + (lastX > 0 ? '<span>Lodrät linje: ny mängd torrfoder</span>' : '') + '</div><p class="soft say" aria-live="polite">Tryck på en punkt för att se värdet.</p></div>';
+}
+function pointAt(e) {
+  const box = e.target.closest && e.target.closest('.chart'); if (!box || !e.target.closest('svg[role=img]')) return;
+  const svg = box.querySelector('svg'), rect = svg.getBoundingClientRect(), x = (e.clientX - rect.left) / rect.width * 340;
+  const dots = [...svg.querySelectorAll('.dot')], near = dots.reduce((m, d) => (Math.abs(d.dataset.x - x) < Math.abs(m.dataset.x - x) ? d : m));
+  dots.forEach((d) => d.classList.toggle('on', d === near));
+  box.querySelector('.say').textContent = near.dataset.say;
+}
+document.addEventListener('pointerdown', pointAt);
+document.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') pointAt(e); });
+
 function contactsPage() {
   const all = contacts();
   return top('#', 'Pets', '<button class="btn" data-do="add-contact">Lägg till</button>') + '<h1>Kontakter</h1><div id="status"></div>' +
@@ -351,6 +533,7 @@ function settingsPage() {
       '<button class="btn full" data-do="sync">Synka nu</button><button class="btn main full" data-do="share">' + (c.folder.mode === 'own' ? 'Bjud in någon' : 'Visa länken till mappen') + '</button>';
     html += '<button class="btn full" data-do="disconnect">Koppla från OneDrive</button>';
   }
+  html += '<h2>Vågar</h2><div class="card">' + wt.SCALES.filter((x) => x.id !== 'vet').map((x) => '<div class="log"><div><b>' + x.name + '</b><br><span class="soft">Visar steg om ' + wt.scaleStep(doc, x.id) + ' g</span></div><button class="btn" data-do="scale" data-id="' + x.id + '">Ändra</button></div>').join('') + '</div>';
   if (archived.length) html += '<h2>Arkiverade djur</h2>' + archived.map((a) => '<a class="card animal" href="#animal/' + esc(a.id) + '">' + photo(a) + '<b>' + esc(a.f.name) + '</b></a>').join('');
   return html;
 }
@@ -358,7 +541,7 @@ function settingsPage() {
 function route() { const [page, id] = location.hash.slice(1).split('/'); return { page, id: id ? decodeURIComponent(id) : '' }; }
 function render() {
   let r; try { r = route(); } catch (e) { r = { page: '' }; }
-  const html = r.page === 'animal' ? animalPage(r.id) : r.page === 'contacts' ? contactsPage() : r.page === 'emergency' ? emergencyPage(r.id) : r.page === 'settings' ? settingsPage() : homePage();
+  const html = r.page === 'animal' ? animalPage(r.id) : r.page === 'log' ? logPage(r.id) : r.page === 'contacts' ? contactsPage() : r.page === 'emergency' ? emergencyPage(r.id) : r.page === 'settings' ? settingsPage() : homePage();
   $('app').innerHTML = html + '<div class="version"><span id="syncLine"></span><br>Pets ' + APP_VERSION + '</div>';
   drawStatus();
 }
@@ -367,25 +550,30 @@ function render() {
 let sheetStop = null;
 function openSheet(html) { if (sheetStop) sheetStop(); sheetStop = null; sheet.innerHTML = html; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
 function closeSheet() { sheet.close(); }
-sheet.addEventListener('close', () => { if (sheetStop) sheetStop(); sheetStop = null; sheet.innerHTML = ''; });
+// The event comes a moment later: by then another sheet may have opened.
+sheet.addEventListener('close', () => { if (sheet.open) return; if (sheetStop) sheetStop(); sheetStop = null; sheet.innerHTML = ''; });
 
 function input(rec, [key, label, type = 'text', o = {}]) {
-  const v = rec ? rec.f[key] ?? '' : '', id = 'f-' + key, req = o.required ? ' required' : '';
+  let v = rec ? rec.f[key] ?? '' : '';
+  if (v !== '' && type === 'kg') v = String(v / 1000); if (type === 'kg' || type === 'num') v = String(v).replace('.', ',');
+  const id = 'f-' + key, req = o.required ? ' required' : '';
   let el;
   if (type === 'area') el = '<textarea id="' + id + '">' + esc(v) + '</textarea>';
   else if (type === 'select') el = '<select id="' + id + '"' + req + '><option value="">' + (o.required ? 'Välj' : 'Vet inte') + '</option>' + o.options.map((x) => '<option value="' + x[0] + '"' + (x[0] === v ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>';
-  else el = '<input id="' + id + '" type="' + (type === 'url' ? 'text' : type) + '" value="' + esc(v) + '"' + req + (o.numeric ? ' inputmode="numeric"' : type === 'url' ? ' inputmode="url" autocapitalize="off"' : '') + ' autocomplete="off">';
+  else el = '<input id="' + id + '" type="' + (type === 'date' || type === 'tel' ? type : 'text') + '" value="' + esc(v) + '"' + req + (o.numeric ? ' inputmode="numeric"' : type === 'kg' || type === 'num' ? ' inputmode="decimal"' : type === 'url' ? ' inputmode="url" autocapitalize="off"' : '') + ' autocomplete="off">';
   return '<label for="' + id + '">' + label + '</label>' + el + (o.hint ? '<p class="soft">' + o.hint + '</p>' : '');
 }
 function editSheet(kind, rec) {
   const animal = kind === 'animal', groups = animal ? ANIMAL : CONTACT;
-  const fields = groups.flatMap((g) => g[1]);
+  const governed = animal && rec && ration(rec);
+  const keep = (f) => !(governed && f[0] === 'foodAmount');
+  const fields = groups.flatMap((g) => g[1]).filter(keep);
   const id = rec ? rec.id : core.newId();
   let pic = rec ? rec.f.photo || '' : '';
   const oldPic = pic;
   openSheet('<form novalidate><h2 style="margin-top:0">' + (rec ? 'Redigera ' + esc(rec.f.name) : animal ? 'Nytt djur' : 'Ny kontakt') + '</h2>' +
     (animal ? '<div class="head"><span id="pic"></span><div class="row"><button type="button" class="btn" id="picBtn">Välj foto</button><button type="button" class="btn" id="picDel">Ta bort foto</button></div></div><input type="file" id="picFile" accept="image/*" hidden>' : '') +
-    groups.map(([t, fs]) => (t ? '<h2>' + t + '</h2>' : '') + fs.map((f) => input(rec, f)).join('')).join('') +
+    groups.map(([t, fs]) => (t ? '<h2>' + t + '</h2>' : '') + fs.filter(keep).map((f) => input(rec, f)).join('')).join('') +
     (rec ? '<h2>' + (animal ? 'Djuret' : 'Kontakten') + '</h2>' + (animal ? '<button type="button" class="btn full" id="arch">' + (rec.f.archived === 'y' ? 'Ta tillbaka från arkivet' : 'Arkivera') + '</button>' : '') +
       '<button type="button" class="btn danger full" id="del">Ta bort</button>' : '') +
     '<div class="bar"><button type="button" class="btn" id="cancel">Avbryt</button><button class="btn main">Spara</button></div><p class="err" id="formErr" role="alert"></p></form>');
@@ -409,8 +597,11 @@ function editSheet(kind, rec) {
   };
   if (rec) {
     $('del').onclick = () => {
-      if (!confirm('Ta bort ' + rec.f.name + ' för hela familjen?')) return;
-      closeSheet(); change(core.remove(doc, id)); if (animal) location.hash = '';
+      if (!confirm('Ta bort ' + rec.f.name + ' för hela familjen?' + (animal ? ' Vikter och foderlogg tas också bort.' : ''))) return;
+      closeSheet();
+      let next = core.remove(doc, id);
+      if (animal) doc.records.filter((x) => x.f.animal === id).forEach((x) => { next = core.remove(next, x.id); });
+      change(next); if (animal) location.hash = '';
     };
     if (animal) $('arch').onclick = () => { if (!mayLeave()) return; closeSheet(); change(core.setFields(doc, id, kind, { archived: rec.f.archived === 'y' ? '' : 'y' }, who())); };
   }
@@ -425,6 +616,129 @@ function editSheet(kind, rec) {
       try { const p = await shrink(file); if ($('pic')) { pic = p; draw(); } } catch (e) { if ($('formErr')) $('formErr').textContent = 'Bilden gick inte att läsa.'; }
     };
   }
+}
+// A form for records that are numbers and dates. save(values) gets only what was changed, parsed.
+function formSheet({ title, intro = '', groups, rec, save, check, del, all = false }) {
+  const fields = groups.flatMap((g) => g[1]), raw = (f) => $('f-' + f[0]).value.trim();
+  openSheet('<form novalidate><h2 style="margin-top:0">' + title + '</h2>' + (intro ? '<p class="soft">' + intro + '</p>' : '') +
+    groups.map(([t, fs]) => (t ? '<h2>' + t + '</h2>' : '') + fs.map((f) => input(rec, f)).join('')).join('') + (del ? '<button type="button" class="btn danger full" style="margin-top:20px" id="del">Ta bort</button>' : '') +
+    '<p class="err" id="formErr" role="alert"></p><div class="bar"><button type="button" class="btn" id="cancel">Avbryt</button><button class="btn main">Spara</button></div></form>');
+  const opened = fields.map(raw), dirty = () => fields.some((f, i) => raw(f) !== opened[i]);
+  const mayLeave = () => !dirty() || confirm('Stänga utan att spara?');
+  sheet.oncancel = (e) => { if (e.target === sheet && !mayLeave()) e.preventDefault(); };
+  $('cancel').onclick = () => { if (mayLeave()) closeSheet(); };
+  if (del) $('del').onclick = () => { if (confirm('Ta bort för hela familjen?')) { closeSheet(); del(); } };
+  sheet.querySelector('form').onsubmit = (e) => {
+    e.preventDefault();
+    const out = {}, full = {};
+    for (let i = 0; i < fields.length; i++) {
+      const f = fields[i], text = raw(f);
+      let v = text;
+      if (text && f[2] === 'kg') v = wt.parseKg(text);
+      if (text && f[2] === 'num') v = wt.parseNumber(text);
+      const wrong = (!text && f[3] && f[3].required) ? 'Fyll i: ' + f[1] + '.' : v === null || ((f[2] === 'kg') && v === 0) ? 'Skriv ett tal: ' + f[1] + '.' : '';
+      if (wrong) { $('formErr').textContent = wrong; $('f-' + f[0]).focus(); return; }
+      full[f[0]] = v;
+      if (all || text !== opened[i]) out[f[0]] = v;
+    }
+    const no = check && check(full);
+    if (no) { $('formErr').textContent = no; return; }
+    closeSheet(); save(out, full);
+  };
+}
+function planSheet(a) {
+  const id = 'plan-' + a.id;
+  formSheet({ title: 'Viktplan för ' + esc(a.f.name), intro: 'Fyll i det veterinären har sagt. Det som saknas kan vara tomt. Startvikten läggs in som en vägning hos veterinären, om det inte finns någon den dagen.', groups: PLAN, rec: { f: wt.planOf(doc, a.id) },
+    check: (v) => (v.cutMin && v.cutMax && v.cutMin > v.cutMax) || (v.rateMin && v.rateMax && v.rateMin > v.rateMax) || (v.rateStop && v.rateMax && v.rateMax > v.rateStop) ? 'Det minsta värdet är större än det största.' : v.cutMax >= 100 ? 'Sänkningen kan inte vara 100 % eller mer.' : v.weighEvery && (v.weighEvery < 1 || v.weighEvery % 1) ? 'Antal dagar ska vara ett heltal.' : '',
+    save(v, full) {
+      let next = core.setFields(doc, id, 'plan', Object.assign({ animal: a.id }, v), who());
+      const sid = 'start-' + a.id, mine = doc.records.some((x) => x.id === sid);
+      if (full.start && full.startDate && (v.start || v.startDate) && (mine || !wt.weights(doc, a.id).some((w) => w.f.date === full.startDate)))
+        next = core.setFields(next, sid, 'weight', { animal: a.id, date: full.startDate, grams: full.start, scale: 'vet', method: 'direct' }, who());
+      change(next);
+    } });
+}
+function rationSheet(a, rec) {
+  const now = rec || ration(a), id = rec ? rec.id : core.newId();
+  formSheet({ title: rec ? 'Ändra fodermängd' : 'Ny fodermängd', groups: RATION, all: !rec,
+    intro: rec ? 'Rätta bara fel här. Om mängden ändras från en viss dag lägger du till en ny i stället, så att den syns i grafen.' : 'Den gamla mängden finns kvar i historiken.',
+    rec: rec || { f: Object.assign({}, now ? now.f : {}, { from: today(), notes: '' }) },
+    check: (v) => (v.dry > 0 || v.mixDry > 0 || v.mixWet > 0 ? '' : 'Fyll i minst en mängd.'),
+    save: (v) => change(core.setFields(doc, id, 'ration', Object.assign({ animal: a.id }, v), who())),
+    del: rec && (() => change(core.remove(doc, id))) });
+}
+function scaleSheet(id) {
+  formSheet({ title: scaleName(id), groups: [['', [['step', 'Vågen visar steg om (g)', 'num', { required: true, hint: 'Står ofta som d = 100 g på vågen eller i manualen. Används för att räkna ut felmarginalen.' }]]]], rec: { f: { step: wt.scaleStep(doc, id) } },
+    check: (v) => (v.step > 0 && v.step <= 1000 ? '' : 'Skriv ett tal mellan 1 och 1000.'), save: (v) => change(core.setFields(doc, 'scale-' + id, 'scale', v, who())) });
+}
+function weightSheet(rec) {
+  formSheet({ title: 'Ändra vägning', rec, groups: [['', [['date', 'Datum', 'date', { required: true }], ['grams', 'Vikt (kg)', 'kg', { required: true }], ['scale', 'Våg', 'select', { required: true, options: wt.SCALES.map((x) => [x.id, x.name]) }], ['note', 'Anteckning', 'area']]]],
+    check: (v) => (v.date > today() ? 'Datumet är i framtiden.' : ''), save: (v) => change(core.setFields(doc, rec.id, 'weight', v, who())), del: () => change(core.remove(doc, rec.id)) });
+}
+function weighSheet(a) {
+  const series = wt.homeSeries(doc, a.id), before = wt.weights(doc, a.id), last = before[before.length - 1], lastHome = series[series.length - 1];
+  const scale = lastHome ? lastHome.f.scale : 'person', method = lastHome ? lastHome.f.method : 'hold';
+  const pair = (i) => '<div class="pair"><div><label for="me' + i + '">Bara du (kg)</label><input id="me' + i + '" inputmode="decimal" autocomplete="off"></div><div><label for="both' + i + '">Med djuret (kg)</label><input id="both' + i + '" inputmode="decimal" autocomplete="off"></div></div>';
+  openSheet('<form novalidate><h2 style="margin-top:0">Väg ' + esc(a.f.name) + '</h2><label for="wDate">Datum</label><input type="date" id="wDate" max="' + today() + '" value="' + today() + '">' +
+    '<label for="wScale">Våg</label><select id="wScale">' + wt.SCALES.map((x) => '<option value="' + x.id + '"' + (x.id === scale ? ' selected' : '') + '>' + x.name + '</option>').join('') + '</select>' +
+    '<label for="wMethod">Så här</label><select id="wMethod"><option value="hold">Med djuret i famnen</option><option value="direct">Djuret ensamt på vågen</option></select>' +
+    '<div id="holdBox"><p class="soft" style="margin-top:12px">Väg gärna tre gånger, så blir det säkrare. En gång räcker. Din egen vikt sparas inte.</p>' + [1, 2, 3].map(pair).join('') + '</div>' +
+    '<div id="directBox"><label for="wKg">Vikt (kg)</label><input id="wKg" inputmode="decimal" autocomplete="off"></div>' +
+    '<label for="wNote">Anteckning</label><input id="wNote" autocomplete="off"><p class="err" id="formErr" role="alert"></p>' +
+    '<div class="bar"><button type="button" class="btn" id="cancel">Avbryt</button><button class="btn main" id="wSave">Spara</button></div></form>');
+  $('wMethod').value = method;
+  const any = () => [...sheet.querySelectorAll('input:not([type=date])')].some((i) => i.value.trim());
+  const mayLeave = () => !any() || confirm('Stänga utan att spara?');
+  sheet.oncancel = (e) => { if (e.target === sheet && !mayLeave()) e.preventDefault(); };
+  $('cancel').onclick = () => { if (mayLeave()) closeSheet(); };
+  // { grams, readings } or { error }. An empty "only you" on a later row means the same as above.
+  function result() {
+    if ($('wMethod').value === 'direct') { const g = wt.parseKg($('wKg').value); return g ? { grams: g } : { error: 'Skriv vikten i kilo, till exempel 5,2.' }; }
+    const pairs = []; let me = null;
+    for (const i of [1, 2, 3]) {
+      const m = $('me' + i).value.trim(), b = $('both' + i).value.trim();
+      if (m) { me = wt.parseKg(m); if (me === null) return { error: 'Skriv vikterna i kilo, till exempel 70,4.' }; }
+      if (!b) { if (m && i === 1) return { error: 'Fyll i vikten med djuret också.' }; continue; }
+      const both = wt.parseKg(b);
+      if (me === null || both === null) return { error: me === null ? 'Fyll i din egen vikt först.' : 'Skriv vikterna i kilo, till exempel 75,6.' };
+      pairs.push([me, both]);
+    }
+    return wt.fromPairs(pairs) || { error: pairs.length ? 'Vikten med djuret måste vara större än din egen.' : 'Fyll i vikterna.' };
+  }
+  function draw() {
+    if ($('wScale').value === 'vet') $('wMethod').value = 'direct';
+    $('wMethod').disabled = $('wScale').value === 'vet';
+    const hold = $('wMethod').value === 'hold';
+    $('holdBox').hidden = !hold; $('directBox').hidden = hold;
+    const x = result();
+    $('wSave').textContent = x.grams ? 'Spara ' + wt.showKg(x.grams, hold ? 100 : wt.scaleStep(doc, $('wScale').value)) : 'Spara'; $('formErr').textContent = '';
+  }
+  $('wScale').onchange = () => { if ($('wScale').value === 'baby') $('wMethod').value = 'direct'; if ($('wScale').value === 'person') $('wMethod').value = 'hold'; draw(); };
+  $('wMethod').onchange = draw; sheet.querySelector('form').oninput = draw; draw();
+  sheet.querySelector('form').onsubmit = (e) => {
+    e.preventDefault();
+    const x = result(), date = $('wDate').value, err = (t) => { $('formErr').textContent = t; };
+    if (x.error) return err(x.error);
+    if (!wt.isDate(date) || date > today()) return err('Välj ett datum som inte är i framtiden.');
+    if (last && Math.abs(x.grams - last.f.grams) > last.f.grams * .1 && !confirm('Det är mer än 10 % från förra vägningen (' + kg(last) + '). Stämmer ' + wt.showKg(x.grams) + '?')) return;
+    const f = { animal: a.id, date, grams: x.grams, scale: $('wScale').value, method: $('wMethod').value, note: $('wNote').value.trim() };
+    if (x.readings && x.readings.length > 1) f.readings = x.readings;
+    closeSheet(); change(core.setFields(doc, core.newId(), 'weight', f, who()));
+  };
+}
+function saveFeed(a, date, choice, note) {
+  const amount = (wt.choices(wt.rationAt(doc, a.id, date)).find((c) => c.id === choice) || { text: '' }).text;
+  change(core.setFields(doc, wt.feedId(a.id, date), 'feed', { animal: a.id, date, choice, amount, note }, who()));
+}
+function feedDaySheet(a, date) {
+  plainSheet('<h2 style="margin-top:0">' + esc(a.f.name) + ', ' + esc(showDate(date)) + '</h2>' + feedButtons(a, date, wt.rationAt(doc, a.id, date)) + (wt.feedOn(doc, a.id, date) ? '<button class="btn danger full" style="margin-top:16px" id="unlog">Ta bort loggen för dagen</button>' : ''));
+  if ($('unlog')) $('unlog').onclick = () => { closeSheet(); change(core.remove(doc, wt.feedId(a.id, date))); };
+}
+function feedNoteSheet(a, date, choice) {
+  const p = wt.feedOn(doc, a.id, date), little = choice === 'little';
+  formSheet({ title: esc(a.f.name) + ': ' + FEED[choice].toLowerCase(), groups: [['', [['note', 'Kommentar', 'area', { required: !little }]]]], rec: { f: { note: p && p.f.choice === choice ? p.f.note : '' } },
+    intro: little ? 'Sparat. Skriv gärna hur mycket som blev kvar.' : 'Till exempel annat foder, godis eller fel mängd.', save: (v, full) => saveFeed(a, date, choice, full.note) });
+  if (little) sheet.querySelector('form p').insertAdjacentHTML('afterend', noticeHtml(a, { code: 'little', days: 1 }));
 }
 // A square of 320 px: small enough to live in the data file.
 async function shrink(file) {
@@ -514,7 +828,8 @@ function shareSheet() {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-do]'); if (!b) return;
   const act = b.dataset.do;
-  if (readOnly && /^(add|edit)-/.test(act)) return;
+  if (readOnly && /^(add|edit|feed|weigh|plan|ration|scale)/.test(act)) return;
+  const a = find(b.dataset.id || route().id, 'animal');
   if (act === 'login') signIn(od.cfg.signedOut ? { choose: true } : {});
   else if (act === 'sync') syncNow().then(render);
   else if (act === 'setup') joinSheet(true);
@@ -522,7 +837,19 @@ document.addEventListener('click', (e) => {
   else if (act === 'share') shareSheet();
   else if (act === 'add-animal') editSheet('animal');
   else if (act === 'edit-animal') editSheet('animal', find(route().id, 'animal'));
-  else if (act === 'add-contact') editSheet('contact');
+  else if (act === 'weigh' && a) weighSheet(a);
+  else if (act === 'plan' && a) planSheet(a);
+  else if (act === 'ration' && a) rationSheet(a);
+  else if (act === 'edit-weight') weightSheet(find(b.dataset.id, 'weight'));
+  else if (act === 'edit-ration') rationSheet(find(route().id, 'animal'), find(b.dataset.id, 'ration'));
+  else if (act === 'scale') scaleSheet(b.dataset.id);
+  else if (act === 'feed-day' && a) feedDaySheet(a, b.dataset.date);
+  else if (act === 'feed' && a) {
+    const choice = b.dataset.choice;
+    if (sheet.open) closeSheet();
+    if (choice !== 'other') saveFeed(a, b.dataset.date, choice, '');
+    if (FEED[choice]) feedNoteSheet(a, b.dataset.date, choice);
+  } else if (act === 'add-contact') editSheet('contact');
   else if (act === 'edit-contact') editSheet('contact', find(b.dataset.id, 'contact'));
   else if (act === 'disconnect' && confirm('Koppla från OneDrive på den här telefonen? Uppgifterna finns kvar både här och i OneDrive.')) { od.disconnect(); sync.state = ''; sync.text = ''; sync.at = 0; render(); }
 });
@@ -533,7 +860,7 @@ function takeInviteHash() {
   if (err) { sync.state = 'error'; sync.text = err; }
 }
 window.addEventListener('hashchange', () => { takeInviteHash(); if (sheet.open) closeSheet(); render(); scrollTo(0, 0); if (od.cfg.pending) syncNow().then(render); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (!sheet.open) render(); syncNow(); });
 window.addEventListener('online', () => syncNow());
 
 (async function start() {
