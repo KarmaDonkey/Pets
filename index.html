@@ -60,7 +60,7 @@
   .emergency dt { font-size: 16px; }
   .emergency h3 { font-size: 24px; margin: 0; }
   .emergency .call { flex: none; background: var(--accent); color: var(--on-accent); min-height: 56px; }
-  .status { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--accent-soft); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 14.5px; }
+  .status { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--accent-soft); border-radius: 12px; padding: 10px 14px; margin: 10px 0 14px; font-size: 14.5px; }
   .status .btn { flex: none; }
   .version { text-align: center; margin-top: 30px; font: 12px 'IBM Plex Mono', ui-monospace, monospace; color: var(--ink-soft); }
   .err { color: var(--danger); font-weight: 500; }
@@ -111,7 +111,7 @@ const ANIMAL = [
     ['registered', 'Registrerad hos Jordbruksverket', 'select', { options: [['y', 'Ja'], ['n', 'Nej']] }],
     ['marks', 'Kännetecken', 'area']]],
   ['Försäkring', [
-    ['insCompany', 'Bolag'], ['insNumber', 'Försäkringsnummer'], ['insDeductible', 'Självrisk'],
+    ['insCompany', 'Försäkringsbolag'], ['insNumber', 'Försäkringsnummer'], ['insDeductible', 'Självrisk'],
     ['insRenewal', 'Förnyas', 'date'], ['insNotes', 'Anteckningar', 'area']]],
   ['Mat', [
     ['food', 'Foder'], ['foodAmount', 'Mängd per dag'], ['meals', 'Antal mål per dag'],
