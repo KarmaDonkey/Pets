@@ -8,9 +8,9 @@ inbjudningskoden).
 
 ## Status (2027-01-01)
 
-**v1.2 är live** (djurkort, kontakter, OneDrive, vikt, foderlogg, lägg till från papper eller
-skärmbild). Läsningen är ännu inte provad mot riktiga Claude. **v1.3 är byggd** (läget "Inte min
-dator"). Nästa steg är v1.4 (vaktinstruktioner och pärm).
+**v1.3 är live** (djurkort, kontakter, OneDrive, vikt, foderlogg, inläsning, läget "Inte min
+dator"). **v1.4 är byggd** (instruktion till vakten, vaktblad och pärm som PDF och Word). Läsningen
+är ännu inte provad mot riktiga Claude. Nästa steg är v1.5 (journal och kalender).
 **Bygg inget nytt steg förrän användaren har sagt ja**, och fråga innan du publicerar till `main`.
 
 Repot är publikt. Djurens journal, ordinationer, försäkringsnummer, chipnummer, telefonnummer och
@@ -146,12 +146,25 @@ hunden. Därför finns det **en instruktion per grupp**, inte en per djur.
   betalar?
 - **Kontakter överst:** våra telefonnummer, veterinär, jour och försäkringsnummer för
   respektive djur.
-- **Vaktbladet** görs per grupp med en knapp, som en utskrift eller PDF på svenska. Kattvakten
-  får bara kattbladet och hundvakten bara hundbladet.
-- **Läslänken senare:** förslaget är att vaktbladets PDF ligger i OneDrive med en fast läslänk och
-  skrivs över när den uppdateras. Behöver testas, och kräver ett eget beslut om vad som får synas.
-- **Ingen privat information** hamnar på bladet, till exempel lösenord eller portkoder, om vi
-  inte själva väljer att lägga in det.
+- **Vaktbladet** görs per grupp. Kattvakten får bara kattbladet och hundvakten bara hundbladet.
+- **Läslänken senare:** vaktbladets PDF ligger redan på samma plats i OneDrive och skrivs över när
+  den görs om, så en fast läslänk kan peka på den. Kräver ett eget beslut om vad som får synas.
+- **Koder:** användaren vill kunna ha fullständiga uppgifter på bladet. Avsnitt med kod eller
+  nyckelinformation är därför med, men märks tydligt och kan väljas bort före utskrift.
+
+### Så är det byggt (v1.4)
+- `sitter.js`: inläsning av en gammal instruktion, vad som kan väljas bort (`parts`) och vad bladet
+  säger (`content`). `pdf.js` och `docx.js` gör filer av samma innehåll. `docx.js` läser också Word
+  och tar ut bilder ur PDF. `photos.js`: bilderna.
+- Poster: `sitter` (id `sitter-cats`/`sitter-dogs`), `section`, `photo` och `print` (id `print-cats`,
+  `print-dogs`, `print-binder`).
+- **Bilderna** ligger som `photos/<id>.jpg` i Pets-mappen, inte i `pets.json`. Telefonen har en kopia
+  i cachen `pets-photos`, som `sw.js` aldrig får ta bort: där kan finnas bilder som inte har hunnit
+  till OneDrive.
+- **Mängden mat** hämtas från foderloggen, även ändringar under resan. Den skrivs aldrig i avsnitten.
+- **Påminnelsen** jämför ett fingeravtryck av bladets innehåll, och visas från två veckor före resan.
+- **Inläsningen** numrerar bilderna, så att Claude kan säga vart de hör. Gamla resedatum läses inte in.
+- **Fullmakten** är ett kort stycke att skriva under på papper. Den är inte granskad av en jurist.
 
 ## Steg (ny ordning 2027-01-01)
 
@@ -163,9 +176,8 @@ hunden. Därför finns det **en instruktion per grupp**, inte en per djur.
 3. **v1.1 Vikt och foder (byggd):** vägning, viktplan, graf, takt och foderlogg.
 4. **v1.2 Lägg till från papper eller skärmbild (byggd)** (se nedan).
 5. **v1.3 "Inte min dator" (byggd):** för lånade datorer (se nedan).
-6. **v1.4 Vaktinstruktioner och pärm:** en gemensam del och avsnitt per djur, ett vaktblad per grupp,
-   och hela appen som en utskrivbar pärm (se nedan). Båda sparas också som PDF i OneDrive.
-   Klart i början av februari 2027.
+6. **v1.4 Vaktinstruktioner och pärm (byggd):** ett vaktblad per grupp och hela appen som en pärm, som
+   PDF och Word, med en kopia i OneDrive.
 7. **v1.5 Journal och kalender:** journalposter, filter och `.ics`-export.
 8. **Senare:** läslänk för vakten, dokument och foton i OneDrive, AI-råd.
 
@@ -190,18 +202,15 @@ raderingsstämpel. Synk, vikt och takt får automatiska tester.
   av appen. Hela bilden skickas till Claude, och det står i rutan innan man läser in.
 - **Papprets text** sparas på djuret (posttyp `source`) och kan tas bort. Bilden sparas inte.
 
-## Pärm (önskemål 2027-01-01, planerad till v1.4)
+## Pärm (v1.4)
 
-- **En läsbar PDF med hela appen:** djurkort med foto, kontakter, försäkring, ordinationer, vikt och
-  viktplan, inlästa papper och vaktinstruktioner. Senare även journalen.
-- **Två syften:** att skriva ut och ha med på resan utan att vara beroende av telefonen, och att ha
-  allt kvar om appen slutar användas. Uppgifterna ska inte vara inlåsta.
-- Samma utskriftslayout som vaktbladet. Det är inte en säkerhetskopia och går inte att läsa in igen.
-- **Sparas också i OneDrive:** vaktbladet per grupp, och gärna pärmen, läggs som PDF i
-  `FamilyApps/Pets`, så att de går att läsa på onedrive.com från vilken dator som helst. Appen måste
-  då skapa PDF-filen själv. Telefonens utskrift kan inte lämna filen till appen.
-- Bladet visar när det skapades, och appen säger till när uppgifterna har ändrats sedan dess.
-- Att avgöra: om några delar ska gå att välja bort.
+Allt i appen som ett dokument: djuren (även arkiverade), kontakter, viktplaner, vikter, inlästa
+papper och instruktionerna med bilder. Man väljer bort det som inte ska med, och valen sparas.
+- För att ha med på resan utan att vara beroende av telefonen.
+- För att behålla allt om familjen slutar använda Pets.
+- Foderloggen och foderhistoriken är inte med, bara mängden som gäller nu.
+- Kopior ligger i OneDrive som `documents/sitter-cats`, `documents/sitter-dogs` och
+  `documents/binder`, i `.pdf` och `.docx`. De skrivs över varje gång.
 
 ## Läget "Inte min dator" (v1.3)
 

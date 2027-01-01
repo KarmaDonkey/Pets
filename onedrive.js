@@ -115,7 +115,7 @@ export function createOneDrive({ clientId, storeKey, redirectUri, app, accountHi
     return res;
   }
   const json = (method, body, allow) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), allow });
-  const itemPath = (ref, file) => '/drives/' + encodeURIComponent(ref.driveId) + '/items/' + encodeURIComponent(ref.id) + (file ? ':/' + encodeURIComponent(file) + ':' : '');
+  const itemPath = (ref, file) => '/drives/' + encodeURIComponent(ref.driveId) + '/items/' + encodeURIComponent(ref.id) + (file ? ':/' + file.split('/').map(encodeURIComponent).join('/') + ':' : '');
 
   async function ownFolder(path) {
     const res = await graph('/me/drive/root:/' + path.split('/').map(encodeURIComponent).join('/'), { allow: [404] });
@@ -174,6 +174,17 @@ export function createOneDrive({ clientId, storeKey, redirectUri, app, accountHi
     return res.ok;
   }
 
+  // Photos and finished sheets. They are never merged: the last one written is the one that counts.
+  // The folder in the path is made by OneDrive if it is not there.
+  const writeBlob = (ref, file, blob) => graph(itemPath(ref, file) + '/content', { method: 'PUT', headers: { 'Content-Type': blob.type || 'application/octet-stream' }, body: blob });
+  async function readBlob(ref, file) {
+    const meta = await graph(itemPath(ref, file), { allow: [404] }); if (meta.status === 404) return null;
+    const url = (await meta.json())['@microsoft.graph.downloadUrl'], res = url ? await fetch(url, { cache: 'no-store' }) : await graph(itemPath(ref, file) + '/content');
+    if (!res.ok) throw fail('graph', res.status);
+    return res.blob();
+  }
+  const deleteFile = (ref, file) => graph(itemPath(ref, file).replace(/:$/, ''), { method: 'DELETE', allow: [404] });
+
   async function readFamily() {
     const meta = await graph(FAMILY_PATH, { allow: [404] });
     return meta.status === 404 ? { data: null, etag: null } : content(await meta.json(), FAMILY_PATH);
@@ -203,5 +214,5 @@ export function createOneDrive({ clientId, storeKey, redirectUri, app, accountHi
   const logoutUrl = AUTHORITY + '/oauth2/v2.0/logout';
 
   return { cfg, saveCfg, logoutUrl, connected: () => !!cfg.refreshToken, startLogin, handleRedirect, maybeSilentSignIn,
-    findFolder, createFolder, openFolder, readJson, writeJson, readFamily, updateFamily, invite, people, disconnect };
+    findFolder, createFolder, openFolder, readJson, writeJson, writeBlob, readBlob, deleteFile, readFamily, updateFamily, invite, people, disconnect };
 }

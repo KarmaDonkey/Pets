@@ -1,5 +1,5 @@
-var CACHE_NAME = 'pets-v1.3';
-var APP_SHELL = ['./', './index.html', './core.js', './onedrive.js', './guest.js', './weight.js', './fields.js', './import.js', './ai.js', './qr.js', './vendor/jsQR-1.4.0.js', './vendor/anthropic-sdk-1.17.0.mjs'];
+var CACHE_NAME = 'pets-v1.4';
+var APP_SHELL = ['./', './index.html', './core.js', './onedrive.js', './guest.js', './weight.js', './fields.js', './import.js', './sitter.js', './photos.js', './docx.js', './pdf.js', './ai.js', './qr.js', './vendor/jsQR-1.4.0.js', './vendor/jspdf-4.2.1.mjs', './vendor/anthropic-sdk-1.17.0.mjs'];
 
 self.addEventListener('install', function (e) {
   self.skipWaiting();
@@ -7,9 +7,10 @@ self.addEventListener('install', function (e) {
 });
 
 // The family apps share one address, so only Pets' own old caches are removed.
+// 'pets-photos' has photos that may not have reached OneDrive yet (photos.js).
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k.indexOf('pets-') === 0 && k !== CACHE_NAME; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return k.indexOf('pets-') === 0 && k !== CACHE_NAME && k !== 'pets-photos'; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 
