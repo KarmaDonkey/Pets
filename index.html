@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Pets</title>
+<meta name="theme-color" content="#F4EFE6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1C1914" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #F4EFE6; --surface: #FFFFFF; --ink: #2B241C; --ink-soft: #5C5346; --hairline: rgba(43, 36, 28, 0.14);
+    --accent: #A84B2F; --on-accent: #FFFFFF; --accent-soft: rgba(168, 75, 47, 0.11); --danger: #B3261E;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1C1914; --surface: #26221B; --ink: #F2EEE4; --ink-soft: #C9C1B3; --hairline: rgba(242, 238, 228, 0.16);
+      --accent: #E58B6C; --on-accent: #1C1914; --accent-soft: rgba(229, 139, 108, 0.15); --danger: #FF8A80;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 'IBM Plex Sans', -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+  #app { max-width: 600px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 12px) 18px calc(env(safe-area-inset-bottom) + 32px); }
+  a { color: var(--accent); }
+  h1, h2, h3 { font-family: 'Source Serif 4', Georgia, serif; line-height: 1.2; overflow-wrap: anywhere; }
+  h1 { font-size: 30px; margin: 6px 0 14px; }
+  h2 { font-size: 20px; margin: 26px 0 10px; }
+  h3 { font-size: 18px; margin: 0 0 8px; }
+  p { margin: 0 0 10px; }
+  .soft { color: var(--ink-soft); font-size: 14.5px; }
+  .top { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
+  .top a { text-decoration: none; font-size: 15px; padding: 10px 0; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 9px 18px; border: 1px solid var(--accent); border-radius: 12px; background: transparent; color: var(--accent); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+  .btn.main { background: var(--accent); color: var(--on-accent); }
+  .btn.danger { border-color: var(--danger); color: var(--danger); }
+  .btn.full { display: flex; width: 100%; margin-bottom: 10px; }
+  .btn:disabled { opacity: .55; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .row > .btn { flex: 1; }
+  .card { background: var(--surface); border: 1px solid var(--hairline); border-radius: 16px; padding: 14px 16px; margin-bottom: 10px; }
+  a.animal { display: flex; align-items: center; gap: 14px; color: inherit; text-decoration: none; }
+  a.animal b { display: block; font-size: 18px; overflow-wrap: anywhere; }
+  .photo { flex: none; width: 60px; height: 60px; border-radius: 50%; object-fit: cover; background: var(--accent-soft); display: flex; align-items: center; justify-content: center; font-size: 28px; }
+  .photo.big { width: 92px; height: 92px; font-size: 42px; }
+  .head { display: flex; align-items: center; gap: 16px; margin: 6px 0 16px; }
+  .head h1 { margin: 0; }
+  dl { margin: 0; }
+  dt { color: var(--ink-soft); font-size: 14px; margin-top: 10px; }
+  dt:first-child { margin-top: 0; }
+  dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+  .contact { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .contact > div { min-width: 0; overflow-wrap: anywhere; }
+  .contact .call { flex: none; }
+  .emergency { font-size: 19px; }
+  .emergency dt { font-size: 16px; }
+  .emergency h3 { font-size: 24px; margin: 0; }
+  .emergency .call { flex: none; background: var(--accent); color: var(--on-accent); min-height: 56px; }
+  .status { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--accent-soft); border-radius: 12px; padding: 10px 14px; margin: 10px 0 14px; font-size: 14.5px; }
+  .status .btn { flex: none; }
+  .version { text-align: center; margin-top: 30px; font: 12px 'IBM Plex Mono', ui-monospace, monospace; color: var(--ink-soft); }
+  .err { color: var(--danger); font-weight: 500; }
+  dialog { width: min(600px, 100%); max-width: 100%; max-height: 94dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 20px 20px 0 0; background: var(--bg); color: var(--ink); }
+  @media (min-width: 640px) { dialog { margin: auto; border-radius: 20px; } }
+  dialog::backdrop { background: rgba(0, 0, 0, .5); }
+  dialog form, dialog .pad { padding: 20px 18px calc(env(safe-area-inset-bottom) + 20px); }
+  .bar { position: sticky; bottom: 0; display: flex; gap: 10px; background: var(--bg); padding: 12px 0; }
+  .bar .btn { flex: 1; }
+  label { display: block; font-size: 14.5px; font-weight: 500; margin: 12px 0 4px; }
+  input, select, textarea { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--surface); color: var(--ink); font: 16px/1.4 'IBM Plex Sans', -apple-system, system-ui, sans-serif; }
+  input[type=date] { -webkit-appearance: none; appearance: none; }
+  textarea { min-height: 84px; resize: vertical; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .qr { width: 210px; margin: 12px auto; background: #fff; padding: 8px; border-radius: 10px; }
+  .qr svg { display: block; width: 100%; height: auto; }
+  video { width: 100%; border-radius: 12px; background: #000; }
+  ol { padding-left: 22px; margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="sheet"></dialog>
+<noscript>Pets behöver JavaScript.</noscript>
+<script type="module">
+import * as core from './core.js';
+import { createOneDrive } from './onedrive.js';
+
+const APP_VERSION = 'v1.0';
+const STORE = 'pets.data.v1';
+const FOLDER = 'Pets', FILE = 'pets.json';
+const BASE = location.origin + location.pathname.replace(/index\.html$/, '');
+// A public identifier of the family apps' registration, the same as in Abroad. Not a secret.
+const CLIENT_ID = '1b6e7eb9-e971-42b4-bd83-ce92e4086666';
+
+const GROUPS = [
+  { id: 'cats', name: 'Katterna', one: 'Katt', icon: '🐱' },
+  { id: 'dogs', name: 'Hunden', one: 'Hund', icon: '🐶' }
+];
+const ANIMAL = [
+  ['Grunddata', [
+    ['name', 'Namn', 'text', { required: true }],
+    ['group', 'Katt eller hund', 'select', { options: GROUPS.map((g) => [g.id, g.one]), required: true }],
+    ['breed', 'Ras'], ['birth', 'Född', 'date'],
+    ['sex', 'Kön', 'select', { options: [['f', 'Hona'], ['m', 'Hane']] }],
+    ['neutered', 'Kastrerad', 'select', { options: [['y', 'Ja'], ['n', 'Nej']] }],
+    ['chip', 'Chipnummer', 'text', { numeric: true }],
+    ['registered', 'Registrerad hos Jordbruksverket', 'select', { options: [['y', 'Ja'], ['n', 'Nej']] }],
+    ['marks', 'Kännetecken', 'area']]],
+  ['Försäkring', [
+    ['insCompany', 'Försäkringsbolag'], ['insNumber', 'Försäkringsnummer'], ['insDeductible', 'Självrisk'],
+    ['insRenewal', 'Förnyas', 'date'], ['insNotes', 'Anteckningar', 'area']]],
+  ['Mat', [
+    ['food', 'Foder'], ['foodAmount', 'Mängd per dag'], ['meals', 'Antal mål per dag'],
+    ['foodForbidden', 'Får inte äta', 'area'], ['foodNotes', 'Anteckningar', 'area']]],
+  ['Ordination från veterinären', [
+    ['rx', 'Ordination', 'area'], ['rxBy', 'Ordinerad av'], ['rxFrom', 'Gäller från', 'date']]],
+  ['Medicin och allergier', [
+    ['medicine', 'Medicin', 'area'], ['allergies', 'Allergier', 'area']]]
+];
+const ROLES = [['emergency', 'Jourveterinär'], ['vet', 'Veterinär'], ['online', 'Onlineveterinär'], ['family', 'Vi'], ['insurance', 'Försäkring'], ['other', 'Annan']];
+const CONTACT = [['', [
+  ['role', 'Typ', 'select', { options: ROLES, required: true }], ['name', 'Namn', 'text', { required: true }],
+  ['phone', 'Telefon', 'tel'], ['address', 'Adress', 'area'], ['web', 'Webbplats', 'url'],
+  ['notes', 'Anteckningar', 'area', { hint: 'Till exempel öppettider. Skriv inga lösenord här.' }]]]];
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const sheet = $('sheet');
+
+// ---------- data on this phone ----------
+let doc = core.emptyDoc(), storeError = '', readOnly = false;
+(function load() {
+  let raw = null;
+  try { raw = localStorage.getItem(STORE); } catch (e) { storeError = 'Telefonen låter inte Pets spara något.'; }
+  if (!raw) return;
+  try { doc = core.checkDoc(JSON.parse(raw)); } catch (e) {
+    // Never write over something this version cannot read.
+    readOnly = true; storeError = e.code === 'newer_file' ? 'Uppgifterna kommer från en nyare version av Pets. Stäng appen och öppna den igen.' : 'Uppgifterna på telefonen går inte att läsa. Inget skrivs över.';
+  }
+})();
+function store() {
+  if (readOnly) return;
+  try { localStorage.setItem(STORE, JSON.stringify(doc)); storeError = ''; }
+  catch (e) { storeError = 'Telefonens lagring är full. Ändringen finns kvar bara tills appen stängs, om den inte hinner sparas i OneDrive.'; }
+}
+function change(next) { if (next === doc) return; doc = next; store(); render(); syncSoon(); }
+const list = (kind) => doc.records.filter((r) => r.kind === kind);
+const find = (id, kind) => doc.records.find((r) => r.id === id && r.kind === kind);
+const byName = (a, b) => String(a.f.name || '').localeCompare(String(b.f.name || ''), 'sv');
+const animals = (group) => list('animal').filter((a) => a.f.archived !== 'y' && (!group || groupOf(a).id === group)).sort(byName);
+const groupOf = (a) => GROUPS.find((g) => g.id === a.f.group) || GROUPS[0];
+const roleIndex = (c) => { const i = ROLES.findIndex((r) => r[0] === c.f.role); return i < 0 ? ROLES.length : i; };
+const contacts = () => list('contact').sort((a, b) => roleIndex(a) - roleIndex(b) || byName(a, b));
+const roleName = (c) => (ROLES[roleIndex(c)] || ['', 'Annan'])[1];
+
+// ---------- OneDrive ----------
+const od = createOneDrive({
+  clientId: CLIENT_ID, storeKey: 'pets.onedrive.v1', app: 'pets',
+  redirectUri: location.origin + '/Familjeappar/auth.html',
+  // Opened from Familjeappar, the apps share storage: the account used in
+  // Abroad or Ledger is suggested. Only the address is read, no sign-in.
+  accountHint() {
+    for (const [key, field] of [['abroad.onedrive.v1', 'account'], ['ledger.onedrive.v1', 'accountLabel']]) {
+      try { const v = (JSON.parse(localStorage.getItem(key)) || {})[field]; if (/^\S+@\S+$/.test(v)) return v; } catch (e) { /* ignore */ }
+    }
+    return '';
+  }
+});
+const sync = { state: '', text: '', at: 0, running: null, again: false, timer: 0 };
+const who = () => (od.cfg.displayName || '').trim().split(/\s+/)[0] || '';
+// Making a new folder is only for the one who sets Pets up. Where a shared one
+// has been used, or a link is waiting, it would split the family in two.
+const mayCreate = () => !od.cfg.hadShared && !od.cfg.pending && !od.cfg.folder;
+
+function syncSoon() { clearTimeout(sync.timer); if (od.connected()) sync.timer = setTimeout(syncNow, 1200); }
+function syncNow() {
+  if (!od.connected() || readOnly) return Promise.resolve();
+  if (sync.running) { sync.again = true; return sync.running; }
+  if (navigator.onLine === false) { sync.state = 'offline'; drawStatus(); return Promise.resolve(); }
+  sync.state = 'busy'; drawStatus();
+  sync.running = (async () => {
+    try {
+      if (await openTheFolder()) { await syncFile(); sync.state = 'ok'; sync.at = Date.now(); } else sync.state = 'nofolder';
+      sync.text = '';
+    } catch (e) { syncError(e); }
+    sync.running = null;
+    drawStatus();
+    if (sync.again) { sync.again = false; syncSoon(); }
+  })();
+  return sync.running;
+}
+async function openTheFolder() {
+  const c = od.cfg;
+  if (c.folder) return true;
+  if (c.pending) {
+    const ref = await od.openFolder(c.pending);
+    // A link to another app's folder must not get a pets.json in it.
+    if (ref.name !== FOLDER) throw Object.assign(new Error(), { code: 'wrong_folder' });
+    c.folder = ref; c.pending = null; if (ref.mode === 'shared') c.hadShared = true;
+  } else if (!c.hadShared) c.folder = await od.findFolder(FOLDER);
+  od.saveCfg();
+  return !!c.folder;
+}
+async function syncFile() {
+  for (let i = 0; i < 4; i++) {
+    const { data, etag } = await od.readJson(od.cfg.folder, FILE);
+    const remote = etag ? core.checkDoc(data) : null;
+    const merged = remote ? core.merge(doc, remote) : doc;
+    if (!core.sameDoc(merged, doc)) { doc = merged; store(); render(); }
+    if (remote && core.sameDoc(merged, remote)) return;
+    if (await od.writeJson(od.cfg.folder, FILE, merged, etag)) return;
+  }
+  throw Object.assign(new Error(), { code: 'conflict' });
+}
+function syncError(e) {
+  const c = od.cfg;
+  sync.state = 'error';
+  if (!od.connected()) { sync.state = ''; sync.text = ''; }
+  else if (e.code === 'no_access') sync.text = 'Mappen i länken går inte att öppna med kontot ' + c.account + '. Acceptera först inbjudan i mejlet från OneDrive, med samma konto.';
+  else if (e.code === 'wrong_folder') { c.pending = null; od.saveCfg(); sync.text = 'Länken pekar inte på familjens Pets-mapp. Be om en ny länk från Pets.'; }
+  else if (e.code === 'bad_file') sync.text = 'Filen i OneDrive går inte att läsa, så inget skrivs över. Äldre versioner finns i OneDrive under Versionshistorik.';
+  else if (e.code === 'newer_file') sync.text = 'Familjen använder en nyare version av Pets. Stäng appen och öppna den igen.';
+  else if (e.code === 'conflict') sync.text = 'Någon annan sparade samtidigt. Pets försöker igen.';
+  else if (c.folder && (e.status === 403 || e.status === 404)) {
+    // My own folder is found again by name. A shared one is never forgotten: without its id it could not be found.
+    if (c.folder.mode === 'own') { c.folder = null; od.saveCfg(); sync.text = 'Pets-mappen hittades inte i OneDrive. Tryck Synka för att leta igen.'; }
+    else sync.text = 'Den delade mappen går inte att öppna just nu. Ändringarna finns kvar på telefonen.';
+  } else sync.text = 'Kunde inte nå OneDrive. Ändringarna finns kvar på telefonen och sparas senare.';
+  if (e.code === 'conflict') sync.again = true;
+}
+function useLink(text) {
+  const r = core.readInvite(text, CLIENT_ID);
+  if (r.error === 'other_app') return 'Länken hör till ' + r.app + '. Be om länken från Pets.';
+  if (r.error) return 'Det här är ingen inbjudan till Pets. Be om en ny länk.';
+  const c = od.cfg;
+  if (c.folder && (c.folder.id !== r.ref.id || c.folder.driveId !== r.ref.driveId)) return 'Telefonen använder redan en annan Pets-mapp. Koppla från OneDrive under Inställningar först.';
+  if (!c.folder) { c.pending = r.ref; od.saveCfg(); }
+  return '';
+}
+function signIn(o) { od.startLogin(o).catch(() => { sync.state = 'error'; sync.text = 'Inloggningen kunde inte starta.'; drawStatus(); }); }
+
+// ---------- showing ----------
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function showDate(v) { const d = new Date(v + 'T12:00:00'); return isNaN(d) ? String(v) : d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric' }); }
+function show(rec, [key, , type, o]) {
+  const v = rec.f[key];
+  if (v === undefined || v === null || v === '') return '';
+  if (type === 'date') return showDate(v) + (key === 'birth' && core.age(v, today()) ? ' (' + core.age(v, today()) + ')' : '');
+  if (type === 'select') return (o.options.find((x) => x[0] === v) || ['', v])[1];
+  return String(v);
+}
+function facts(rec, fields) {
+  const rows = fields.map((f) => [f[1], show(rec, f)]).filter((r) => r[1]);
+  return rows.length ? '<dl>' + rows.map((r) => '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>').join('') + '</dl>' : '';
+}
+function photo(a, big) {
+  const cls = 'photo' + (big ? ' big' : '');
+  return core.isPhoto(a.f.photo) ? '<img class="' + cls + '" alt="" src="' + a.f.photo + '">' : '<span class="' + cls + '" aria-hidden="true">' + groupOf(a).icon + '</span>';
+}
+function changedLine(rec) {
+  const c = core.lastChange(rec);
+  return c.time ? '<p class="soft">Ändrad ' + esc(new Date(c.time).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric' })) + (c.who ? ' av ' + esc(c.who) : '') + '</p>' : '';
+}
+const top = (href, text, right = '') => '<div class="top"><a href="' + href + '">← ' + text + '</a>' + right + '</div>';
+const callBtn = (c) => core.telHref(c.f.phone) ? '<a class="btn call" href="' + esc(core.telHref(c.f.phone)) + '" aria-label="Ring ' + esc(c.f.name) + '">Ring</a>' : '';
+
+function statusHtml() {
+  let text = '', btn = '';
+  const c = od.cfg;
+  if (storeError) text = storeError;
+  else if (!od.connected()) {
+    text = sync.text || (c.pending ? 'Inbjudan är sparad. Logga in med kontot som bjöds in.' : c.signInExpired && c.account ? 'Inloggningen har gått ut. Ändringar sparas på telefonen så länge.' : 'Inte inloggad. Inget sparas i OneDrive än.');
+    btn = '<button class="btn" data-do="login">Logga in</button>';
+  } else if (sync.state === 'nofolder') { text = 'Inloggad, men Pets har ingen mapp i OneDrive än.'; btn = '<button class="btn" data-do="setup">Välj</button>'; }
+  else if (sync.state === 'error') { text = sync.text; btn = '<button class="btn" data-do="sync">Synka</button>'; }
+  else if (sync.state === 'offline') text = 'Ingen uppkoppling. Ändringar sparas på telefonen så länge.';
+  if (!text && sync.text) text = sync.text;
+  return text ? '<div class="status" role="status"><span>' + esc(text) + '</span>' + btn + '</div>' : '';
+}
+function syncLine() {
+  if (!od.connected()) return '';
+  if (sync.state === 'busy') return 'Synkar …';
+  return sync.at ? 'Sparat i OneDrive ' + new Date(sync.at).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }) : '';
+}
+function drawStatus() {
+  const s = $('status'), l = $('syncLine');
+  if (s) s.innerHTML = statusHtml();
+  if (l) l.textContent = syncLine();
+}
+
+function homePage() {
+  let html = '<div class="top"><a href="https://karmadonkey.github.io/Familjeappar/">← Familjeappar</a><a href="#settings">Inställningar</a></div><h1>Pets</h1><div id="status"></div>';
+  const all = animals();
+  if (!all.length) html += '<div class="card"><p>Här samlas allt om familjens djur.</p><p class="soft">Lägg till ett djur, eller logga in för att hämta familjens uppgifter.</p></div>';
+  GROUPS.forEach((g) => {
+    const mine = animals(g.id);
+    if (!mine.length) return;
+    html += '<h2>' + g.name + '</h2><a class="btn main full" href="#emergency/' + g.id + '">Nödinformation</a>' + mine.map((a) =>
+      '<a class="card animal" href="#animal/' + esc(a.id) + '">' + photo(a) + '<span><b>' + esc(a.f.name) + '</b><span class="soft">' +
+      esc([a.f.breed, core.age(a.f.birth, today())].filter(Boolean).join(', ') || g.one) + '</span></span></a>').join('');
+  });
+  html += '<h2>Kontakter</h2><a class="btn full" href="#contacts">Veterinär, försäkring och vi (' + contacts().length + ')</a>' +
+    '<button class="btn full" data-do="add-animal">Lägg till ett djur</button>';
+  return html;
+}
+function animalPage(id) {
+  const a = find(id, 'animal');
+  if (!a) return top('#', 'Pets') + '<p>Djuret finns inte längre.</p>';
+  let html = top('#', 'Pets', '<button class="btn" data-do="edit-animal">Redigera</button>') + '<div id="status"></div><div class="head">' + photo(a, true) + '<h1>' + esc(a.f.name) + '</h1></div>';
+  if (a.f.archived === 'y') html += '<p class="soft">Arkiverad. Syns inte på startsidan eller i nödinformationen.</p>';
+  ANIMAL.forEach(([title, fields]) => {
+    const body = facts(a, fields.filter((f) => f[0] !== 'name'));
+    if (body) html += '<section class="card"><h3>' + title + '</h3>' + body + '</section>';
+  });
+  return html + changedLine(a);
+}
+function contactsPage() {
+  const all = contacts();
+  return top('#', 'Pets', '<button class="btn" data-do="add-contact">Lägg till</button>') + '<h1>Kontakter</h1><div id="status"></div>' +
+    (all.length ? all.map((c) => {
+      const web = core.webHref(c.f.web);
+      return '<div class="card"><div class="contact"><div><span class="soft">' + esc(roleName(c)) + '</span><h3>' + esc(c.f.name) + '</h3></div>' + callBtn(c) + '</div><dl>' +
+        [['Telefon', c.f.phone], ['Adress', c.f.address], ['Anteckningar', c.f.notes]].filter((r) => r[1]).map((r) => '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>').join('') +
+        (web ? '<dt>Webbplats</dt><dd><a href="' + esc(web) + '" target="_blank" rel="noopener">' + esc(c.f.web) + '</a></dd>' : '') +
+        '</dl><button class="btn" style="margin-top:12px" data-do="edit-contact" data-id="' + esc(c.id) + '">Redigera</button></div>';
+    }).join('') : '<p class="soft">Lägg till veterinären, jouren, försäkringsbolaget och era egna nummer. De visas överst i nödinformationen.</p>');
+}
+function emergencyPage(gid) {
+  const g = GROUPS.find((x) => x.id === gid) || GROUPS[0];
+  const phones = contacts().filter((c) => core.telHref(c.f.phone));
+  const pick = ['chip', 'insCompany', 'insNumber', 'allergies', 'medicine', 'food', 'foodAmount', 'foodForbidden', 'rx', 'marks'];
+  const fields = ANIMAL.flatMap((s) => s[1]);
+  return top('#', 'Pets') + '<div class="emergency"><h1>Nödinformation: ' + g.name + '</h1>' +
+    (phones.length ? phones.map((c) => '<div class="card contact"><div><b>' + esc(c.f.name) + '</b><br><span class="soft">' + esc(roleName(c)) + '</span><br>' + esc(c.f.phone) + '</div>' + callBtn(c) + '</div>').join('')
+      : '<div class="card"><p>Inga telefonnummer är inlagda.</p><a href="#contacts">Lägg till kontakter</a></div>') +
+    animals(g.id).map((a) => '<section class="card"><div class="head">' + photo(a) + '<h3>' + esc(a.f.name) + '</h3></div>' +
+      (facts(a, pick.map((k) => fields.find((f) => f[0] === k))) || '<p class="soft">Inga uppgifter är ifyllda.</p>') + '</section>').join('') + '</div>';
+}
+function settingsPage() {
+  const c = od.cfg, archived = list('animal').filter((a) => a.f.archived === 'y').sort(byName);
+  let html = top('#', 'Pets') + '<h1>Inställningar</h1><div id="status"></div><h2>OneDrive</h2>';
+  if (!od.connected()) html += '<p>Logga in med ditt Microsoft-konto, så delas djurens uppgifter med familjen.</p><button class="btn main full" data-do="login">Logga in</button><button class="btn full" data-do="join">Jag har en inbjudan</button>';
+  else {
+    html += '<p>Inloggad som ' + esc(c.account) + '.</p>';
+    if (!c.folder) html += '<button class="btn main full" data-do="setup">Gå med eller sätt upp Pets</button>';
+    else html += '<p class="soft">' + (c.folder.mode === 'own' ? 'Uppgifterna ligger i ditt OneDrive, i FamilyApps/Pets.' : 'Uppgifterna ligger i mappen som ' + esc(c.folder.owner || 'familjen') + ' delar med dig.') + '</p>' +
+      '<button class="btn full" data-do="sync">Synka nu</button><button class="btn main full" data-do="share">' + (c.folder.mode === 'own' ? 'Bjud in någon' : 'Visa länken till mappen') + '</button>';
+    html += '<button class="btn full" data-do="disconnect">Koppla från OneDrive</button>';
+  }
+  if (archived.length) html += '<h2>Arkiverade djur</h2>' + archived.map((a) => '<a class="card animal" href="#animal/' + esc(a.id) + '">' + photo(a) + '<b>' + esc(a.f.name) + '</b></a>').join('');
+  return html;
+}
+
+function route() { const [page, id] = location.hash.slice(1).split('/'); return { page, id: id ? decodeURIComponent(id) : '' }; }
+function render() {
+  let r; try { r = route(); } catch (e) { r = { page: '' }; }
+  const html = r.page === 'animal' ? animalPage(r.id) : r.page === 'contacts' ? contactsPage() : r.page === 'emergency' ? emergencyPage(r.id) : r.page === 'settings' ? settingsPage() : homePage();
+  $('app').innerHTML = html + '<div class="version"><span id="syncLine"></span><br>Pets ' + APP_VERSION + '</div>';
+  drawStatus();
+}
+
+// ---------- sheets ----------
+let sheetStop = null;
+function openSheet(html) { if (sheetStop) sheetStop(); sheetStop = null; sheet.innerHTML = html; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; }
+function closeSheet() { sheet.close(); }
+sheet.addEventListener('close', () => { if (sheetStop) sheetStop(); sheetStop = null; sheet.innerHTML = ''; });
+
+function input(rec, [key, label, type = 'text', o = {}]) {
+  const v = rec ? rec.f[key] ?? '' : '', id = 'f-' + key, req = o.required ? ' required' : '';
+  let el;
+  if (type === 'area') el = '<textarea id="' + id + '">' + esc(v) + '</textarea>';
+  else if (type === 'select') el = '<select id="' + id + '"' + req + '><option value="">' + (o.required ? 'Välj' : 'Vet inte') + '</option>' + o.options.map((x) => '<option value="' + x[0] + '"' + (x[0] === v ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>';
+  else el = '<input id="' + id + '" type="' + (type === 'url' ? 'text' : type) + '" value="' + esc(v) + '"' + req + (o.numeric ? ' inputmode="numeric"' : type === 'url' ? ' inputmode="url" autocapitalize="off"' : '') + ' autocomplete="off">';
+  return '<label for="' + id + '">' + label + '</label>' + el + (o.hint ? '<p class="soft">' + o.hint + '</p>' : '');
+}
+function editSheet(kind, rec) {
+  const animal = kind === 'animal', groups = animal ? ANIMAL : CONTACT;
+  const fields = groups.flatMap((g) => g[1]);
+  const id = rec ? rec.id : core.newId();
+  let pic = rec ? rec.f.photo || '' : '';
+  const oldPic = pic;
+  openSheet('<form novalidate><h2 style="margin-top:0">' + (rec ? 'Redigera ' + esc(rec.f.name) : animal ? 'Nytt djur' : 'Ny kontakt') + '</h2>' +
+    (animal ? '<div class="head"><span id="pic"></span><div class="row"><button type="button" class="btn" id="picBtn">Välj foto</button><button type="button" class="btn" id="picDel">Ta bort foto</button></div></div><input type="file" id="picFile" accept="image/*" hidden>' : '') +
+    groups.map(([t, fs]) => (t ? '<h2>' + t + '</h2>' : '') + fs.map((f) => input(rec, f)).join('')).join('') +
+    (rec ? '<h2>' + (animal ? 'Djuret' : 'Kontakten') + '</h2>' + (animal ? '<button type="button" class="btn full" id="arch">' + (rec.f.archived === 'y' ? 'Ta tillbaka från arkivet' : 'Arkivera') + '</button>' : '') +
+      '<button type="button" class="btn danger full" id="del">Ta bort</button>' : '') +
+    '<div class="bar"><button type="button" class="btn" id="cancel">Avbryt</button><button class="btn main">Spara</button></div><p class="err" id="formErr" role="alert"></p></form>');
+
+  const value = (f) => $('f-' + f[0]).value.trim();
+  const opened = Object.fromEntries(fields.map((f) => [f[0], value(f)]));
+  // Only what was changed here is saved, so a change from the other phone in the meantime is kept.
+  const changes = () => { const c = {}; fields.forEach((f) => { if (value(f) !== opened[f[0]]) c[f[0]] = value(f); }); if (pic !== oldPic) c.photo = pic; return c; };
+  const mayLeave = () => !Object.keys(changes()).length || confirm('Stänga utan att spara?');
+  sheet.oncancel = (e) => { if (e.target === sheet && $('cancel') && !mayLeave()) e.preventDefault(); };
+  $('cancel').onclick = () => { if (mayLeave()) closeSheet(); };
+  sheet.querySelector('form').onsubmit = (e) => {
+    e.preventDefault();
+    const miss = fields.find((f) => f[3] && f[3].required && !value(f));
+    if (miss) { $('formErr').textContent = 'Fyll i ' + miss[1].toLowerCase() + '.'; $('f-' + miss[0]).focus(); return; }
+    const c = changes();
+    if (rec && !find(id, kind)) { $('formErr').textContent = 'Någon annan har tagit bort det här under tiden. Det går inte att spara.'; return; }
+    closeSheet();
+    change(core.setFields(doc, id, kind, c, who()));
+    if (!rec && animal) location.hash = 'animal/' + id;
+  };
+  if (rec) {
+    $('del').onclick = () => {
+      if (!confirm('Ta bort ' + rec.f.name + ' för hela familjen?')) return;
+      closeSheet(); change(core.remove(doc, id)); if (animal) location.hash = '';
+    };
+    if (animal) $('arch').onclick = () => { if (!mayLeave()) return; closeSheet(); change(core.setFields(doc, id, kind, { archived: rec.f.archived === 'y' ? '' : 'y' }, who())); };
+  }
+  if (animal) {
+    const draw = () => { $('pic').innerHTML = photo({ f: { photo: pic, group: $('f-group').value } }, true); $('picDel').hidden = !pic; };
+    draw();
+    $('f-group').onchange = draw;
+    $('picBtn').onclick = () => $('picFile').click();
+    $('picDel').onclick = () => { pic = ''; draw(); };
+    $('picFile').onchange = async () => {
+      const file = $('picFile').files[0]; if (!file) return;
+      try { const p = await shrink(file); if ($('pic')) { pic = p; draw(); } } catch (e) { if ($('formErr')) $('formErr').textContent = 'Bilden gick inte att läsa.'; }
+    };
+  }
+}
+// A square of 320 px: small enough to live in the data file.
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const s = Math.min(img.naturalWidth, img.naturalHeight), cv = document.createElement('canvas');
+    cv.width = cv.height = 320;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 320, 320);
+    ctx.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, 320, 320);
+    const out = cv.toDataURL('image/jpeg', 0.8);
+    if (!core.isPhoto(out)) throw new Error('photo');
+    return out;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+const closeBar = '<div class="bar"><button type="button" class="btn" id="close">Stäng</button></div></div>';
+function plainSheet(html) { openSheet('<div class="pad">' + html + closeBar); sheet.oncancel = null; $('close').onclick = closeSheet; }
+function joinSheet(withCreate) {
+  plainSheet('<h2 style="margin-top:0">Gå med i familjens Pets</h2><ol><li>Acceptera inbjudan i mejlet från OneDrive.</li><li>Klistra in länken från Pets, eller skanna QR-koden.</li></ol>' +
+    '<label for="link">Inbjudningslänk</label><input id="link" autocomplete="off" autocapitalize="off"><p class="err" id="linkErr" role="alert"></p>' +
+    '<div class="row"><button class="btn" id="scan">Skanna QR-kod</button><button class="btn main" id="use">Gå med</button></div>' +
+    (withCreate && mayCreate() ? '<h2>Sätta upp Pets för familjen</h2><p class="soft">Bara en person gör det här, en gång. Har du fått en inbjudan ska du använda den i stället, annars hamnar ni i två olika mappar.</p><button class="btn full" id="create">Skapa familjens mapp</button><p class="err" id="createErr" role="alert"></p>' : ''));
+  const use = (text) => {
+    const err = useLink(text);
+    if (err) { $('linkErr').textContent = err; return; }
+    closeSheet(); render();
+    if (od.connected()) syncNow().then(render); else signIn();
+  };
+  $('use').onclick = () => use($('link').value);
+  $('scan').onclick = () => scanSheet((text) => { joinSheet(withCreate); $('link').value = text; use(text); });
+  if ($('create')) {
+    let armed = false;
+    $('create').onclick = async () => {
+      if (!armed) { armed = true; $('create').textContent = 'Tryck igen för att skapa mappen'; return; }
+      $('create').disabled = true;
+      try {
+        if (sync.running) await sync.running;
+        if (mayCreate()) { od.cfg.folder = await od.createFolder(FOLDER); od.saveCfg(); }
+        closeSheet(); await syncNow(); render();
+      } catch (e) { if ($('create')) { $('create').disabled = false; $('createErr').textContent = 'Mappen kunde inte skapas. Försök igen.'; } }
+    };
+  }
+}
+function scanSheet(onText) {
+  plainSheet('<h2 style="margin-top:0">Skanna QR-koden</h2><video id="video" playsinline muted autoplay></video><p class="soft" id="scanText">Rikta kameran mot QR-koden på den andra telefonen.</p>');
+  let stream = null, timer = 0, stopped = false;
+  sheetStop = () => { stopped = true; clearInterval(timer); if (stream) stream.getTracks().forEach((t) => t.stop()); };
+  (async () => {
+    if (!window.jsQR) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/jsQR-1.4.0.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    if (stopped) { stream.getTracks().forEach((t) => t.stop()); return; }
+    const v = $('video'), cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+    v.srcObject = stream;
+    timer = setInterval(() => {
+      if (!v.videoWidth) return;
+      cv.width = v.videoWidth; cv.height = v.videoHeight; ctx.drawImage(v, 0, 0);
+      const code = window.jsQR(ctx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height);
+      if (code && code.data) onText(code.data);
+    }, 250);
+  })().catch(() => { if (!stopped && $('scanText')) $('scanText').textContent = 'Kameran gick inte att öppna. Klistra in länken i stället.'; });
+}
+function shareSheet() {
+  const ref = od.cfg.folder, own = ref.mode === 'own', link = core.inviteLink(BASE, CLIENT_ID, ref);
+  plainSheet('<h2 style="margin-top:0">' + (own ? 'Bjud in någon' : 'Länk till mappen') + '</h2>' +
+    (own ? '<h3>1. Ge tillgång</h3><p class="soft">Personen får ett mejl från OneDrive och kan sedan läsa och ändra allt i Pets.</p><label for="mail">E-postadress till deras Microsoft-konto</label><input id="mail" type="email" autocomplete="off"><p id="mailMsg" role="status"></p><button class="btn main full" id="invite">Bjud in</button><h3>2. Skicka länken</h3>' : '') +
+    '<p class="soft">Personen öppnar Pets från Familjeappar på sin hemskärm, trycker på Inställningar och Jag har en inbjudan, och klistrar in länken eller skannar koden. Länken öppnar bara mappen för den som har bjudits in.</p>' +
+    '<div class="qr" id="qr"></div><div class="row"><button class="btn" id="copy">Kopiera länken</button>' + (navigator.share ? '<button class="btn" id="send">Skicka länken</button>' : '') + '</div>' +
+    (own ? '<h2>Har tillgång</h2><div id="people" class="soft">Hämtar …</div>' : ''));
+  import('./qr.js').then((m) => { if ($('qr')) $('qr').innerHTML = m.qrSvg(link); }).catch(() => { if ($('qr')) $('qr').hidden = true; });
+  $('copy').onclick = () => navigator.clipboard.writeText(link).then(() => { $('copy').textContent = 'Kopierad'; }, () => { $('copy').textContent = 'Gick inte att kopiera'; });
+  if ($('send')) $('send').onclick = () => navigator.share({ title: 'Pets', text: 'Länk till familjens Pets', url: link }).catch(() => {});
+  if (!own) return;
+  const people = () => od.people(ref).then((p) => { if ($('people')) $('people').innerHTML = p.length ? p.map((x) => '<p>' + esc(x.name) + (x.pending ? ' (inte accepterat än)' : '') + '</p>').join('') : 'Bara du.'; }, () => { if ($('people')) $('people').textContent = 'Kunde inte hämtas.'; });
+  people();
+  $('invite').onclick = async () => {
+    const mail = $('mail').value.trim(), msg = (t) => { if ($('mailMsg')) $('mailMsg').textContent = t; };
+    if (!/^\S+@\S+\.\S+$/.test(mail)) return msg('Skriv en e-postadress.');
+    $('invite').disabled = true;
+    try { await od.invite(ref, mail, 'Välkommen till familjens Pets! Acceptera inbjudan. Öppna sedan Pets från Familjeappar, tryck på Inställningar och Jag har en inbjudan, och klistra in den här länken: ' + link); msg('Inbjudan är skickad till ' + mail + '.'); people(); }
+    catch (e) { msg('Inbjudan kunde inte skickas. Kontrollera adressen och försök igen.'); }
+    if ($('invite')) $('invite').disabled = false;
+  };
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-do]'); if (!b) return;
+  const act = b.dataset.do;
+  if (readOnly && /^(add|edit)-/.test(act)) return;
+  if (act === 'login') signIn(od.cfg.signedOut ? { choose: true } : {});
+  else if (act === 'sync') syncNow().then(render);
+  else if (act === 'setup') joinSheet(true);
+  else if (act === 'join') joinSheet(false);
+  else if (act === 'share') shareSheet();
+  else if (act === 'add-animal') editSheet('animal');
+  else if (act === 'edit-animal') editSheet('animal', find(route().id, 'animal'));
+  else if (act === 'add-contact') editSheet('contact');
+  else if (act === 'edit-contact') editSheet('contact', find(b.dataset.id, 'contact'));
+  else if (act === 'disconnect' && confirm('Koppla från OneDrive på den här telefonen? Uppgifterna finns kvar både här och i OneDrive.')) { od.disconnect(); sync.state = ''; sync.text = ''; sync.at = 0; render(); }
+});
+function takeInviteHash() {
+  if (!/[#&]setup=/.test(location.hash)) return;
+  const err = useLink(location.href);
+  history.replaceState(null, '', location.pathname);
+  if (err) { sync.state = 'error'; sync.text = err; }
+}
+window.addEventListener('hashchange', () => { takeInviteHash(); if (sheet.open) closeSheet(); render(); scrollTo(0, 0); if (od.cfg.pending) syncNow().then(render); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+window.addEventListener('online', () => syncNow());
+
+(async function start() {
+  const back = await od.handleRedirect().catch(() => ({ error: 'network' }));
+  takeInviteHash();
+  if (back && back.error && !back.silent) sync.text = back.error === 'access_denied' ? 'Inloggningen avbröts.' : 'Inloggningen gick inte att slutföra. Försök igen.';
+  render();
+  // The emergency view is never interrupted by a sign-in.
+  if (od.connected()) syncNow().then(render);
+  else if (!back && !readOnly && route().page !== 'emergency') od.maybeSilentSignIn();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>

@@ -8,12 +8,28 @@ inbjudningskoden).
 
 ## Status (2027-01-01)
 
-Planen är genomgången och ordningen ändrad (se Steg). Steg 1, testet av den gemensamma
-inloggningssidan, är byggt på en gren i `KarmaDonkey/Familjeappar`. Själva appen är inte byggd.
-**Bygg inget nytt steg förrän användaren har sagt ja**, och fråga innan du publicerar till `main`.
+**v1.0 är byggd** (djurkort, kontakter, nödvy, OneDrive, inbjudan), med brickan i Familjeappar
+v1.9. Testet av den gemensamma inloggningssidan gick igenom på iPhone 2027-01-01. Nästa steg är
+v1.1 (vikt och foder). **Bygg inget nytt steg förrän användaren har sagt ja**, och fråga innan du
+publicerar till `main`.
 
 Repot är publikt. Djurens journal, ordinationer, försäkringsnummer, chipnummer, telefonnummer och
 familjens restider skrivs aldrig här, bara i appen.
+
+## Filer
+
+- `index.html`: gränssnittet. Fälten på djurkortet och kontakterna står i `ANIMAL` och `CONTACT`.
+- `core.js`: datamodell, sammanslagning och inbjudningslänkar, utan DOM och nät. Varje fält har
+  en egen stämpel `[tid, vem]`. Fält och posttyper som versionen inte känner till bevaras.
+- `onedrive.js`: inloggning och OneDrive, från Abroad men med den gemensamma inloggningssidan.
+- `qr.js`, `vendor/jsQR`: QR-kod, ritare och läsare, från Abroad.
+- `sw.js`: nätet först, sparad kopia offline eller om nätet dröjer mer än 3 sekunder.
+- `tests/`: `npm test` (Node 22). Kör dem före varje ändring av `core.js`.
+- Höj `APP_VERSION` i `index.html` och `CACHE_NAME` i `sw.js` vid varje ändring.
+- Data: `pets.json` i `FamilyApps/Pets`, kopia i `localStorage` (`pets.data.v1`). En fil som inte
+  går att läsa, eller kommer från en nyare version, skrivs aldrig över.
+- Familjeapparna delar lagring och cacheminne när de öppnas från Familjeappar. `sw.js` får därför
+  bara ta bort cacheminnen som börjar på `pets-`.
 
 ## Syfte
 
@@ -127,8 +143,8 @@ hunden. Därför finns det **en instruktion per grupp**, inte en per djur.
 
 ## Steg (ny ordning 2027-01-01)
 
-1. **Test av inloggningssidan** på en riktig iPhone (se nedan).
-2. **v1.0 Grund och OneDrive:** djurkort (grunddata, litet foto, försäkring, mat, ordination,
+1. **Test av inloggningssidan** på en riktig iPhone: klart (se nedan).
+2. **v1.0 Grund och OneDrive (byggd):** djurkort (grunddata, litet foto, försäkring, mat, ordination,
    medicin och allergier), gemensamma kontakter med ring-knappar, nödvy per grupp (Katterna och
    Hunden), synk i `FamilyApps/Pets`, inbjudningslänk och QR-kod till dottern, service worker,
    "← Familjeappar" och brickan i Familjeappar.
@@ -141,18 +157,18 @@ hunden. Därför finns det **en instruktion per grupp**, inte en per djur.
 Datamodellen är förberedd för synk från början: varje post har id, ändringstid och
 raderingsstämpel. Synk, vikt och takt får automatiska tester.
 
-## Gemensam inloggningssida (beslutat att testa, 2027-01-01)
+## Gemensam inloggningssida (testad och i bruk, 2027-01-01)
 
 För att slippa lägga till en adress i Azure för varje ny familjeapp:
 - **Så fungerar det:** appen startar inloggningen själv, men Microsoft svarar till
   `https://karmadonkey.github.io/Familjeappar/auth.html`. Sidan läser appens namn i `state`
   (`pets.<slump>`) och skickar svaret vidare. Appen byter koden mot en inloggning med samma
   `redirect_uri`.
-- **Testet:** `auth-test.html` i Familjeappar, öppnas från versionsraden på startsidan. Det visar
-  om inloggningen kommer tillbaka till hemskärmsappen, om tyst inloggning fungerar och om
-  apparna delar lagring när de öppnas från Familjeappar.
-- **Återstår efter testet:** vägen tillbaka till en *annan* mapp (`/Pets/`) provas först med v1.0.
-- **Om testet inte går igenom** läggs Pets adress in i Azure som vanligt.
+- **Testresultat (iOS 18.7, hemskärmsapp):** inloggning och tyst inloggning fungerar, och
+  apparna delar lagring när de öppnas från Familjeappar. Pets föreslår därför kontot från Abroad
+  eller Ledger och loggar in tyst första gången.
+- **Återstår:** vägen tillbaka till en *annan* mapp (`/Pets/`) provas på iPhone med v1.0. Om den
+  inte fungerar läggs Pets adress in i Azure som vanligt.
 - **Säkerhet:** sidan skickar bara vidare till appar i en fast lista, aldrig till en adress i länken.
 - **Utanför:** Ledger, Abroad och Headspace behåller sin egen inloggning. **Plätt
   (föreningsbokföringen) hålls helt utanför** och ska fortsätta vara fristående.
@@ -160,6 +176,5 @@ För att slippa lägga till en adress i Azure för varje ny familjeapp:
 ## Användaren gör själv
 
 - **Repot:** skapat 2027-01-01 (publikt).
-- **Azure, för testet:** lägg till `https://karmadonkey.github.io/Familjeappar/auth.html` som
-  **Ensidesprogram** i Ledgers registrering (live.com-kontot). Ta inte bort de som redan finns.
-- **Slå på i repot:** GitHub Pages och "Automatically delete head branches".
+- **Azure:** `Familjeappar/auth.html` är tillagd i Ledgers registrering. Klart.
+- **Slå på i repot:** GitHub Pages och automatisk borttagning av grenar. Klart.

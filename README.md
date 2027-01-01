@@ -5,5 +5,5 @@ mat, vaccinationer, egen hälsojournal, viktspårning och instruktioner till kat
 
 En av familjeapparna (Familjeappar). Gränssnittet är på svenska.
 
-- **Live (senare):** https://karmadonkey.github.io/Pets/
+- **Live:** https://karmadonkey.github.io/Pets/
 - **Projektbeskrivning:** [PROJEKT.md](PROJEKT.md)
