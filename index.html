@@ -110,6 +110,11 @@
   .tag { font-size: 13px; font-weight: 500; color: var(--ink-soft); }
   .tag.change { color: var(--danger); }
   .files img { width: 46px; height: 46px; object-fit: cover; border-radius: 8px; }
+  .chk { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0; font-size: 16px; }
+  .chk > span { min-width: 0; overflow-wrap: anywhere; }
+  .pic { margin: 0 0 12px; }
+  .pic img { display: block; max-width: 100%; max-height: 300px; border-radius: 10px; }
+  .thumb { display: block; max-width: 100%; height: 130px; object-fit: contain; border-radius: 8px; margin-bottom: 6px; }
   .wait { width: 34px; height: 34px; margin: 20px auto; border: 4px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; animation: turn 1s linear infinite; }
   @keyframes turn { to { transform: rotate(1turn); } }
   @media (prefers-reduced-motion: reduce) { .wait { animation-duration: 6s; } }
@@ -128,9 +133,12 @@ import { createOneDrive } from './onedrive.js';
 import { guest, box, wipe, setGuest } from './guest.js';
 import * as wt from './weight.js';
 import * as imp from './import.js';
-import { GROUPS, ANIMAL, ROLES, CONTACT, PLAN, RATION } from './fields.js';
+import * as sit from './sitter.js';
+import * as photos from './photos.js';
+import { readDocx, pdfImages, makeDocx } from './docx.js';
+import { GROUPS, ANIMAL, ROLES, CONTACT, PLAN, RATION, SITTER, SECTION, HEADINGS } from './fields.js';
 
-const APP_VERSION = 'v1.3';
+const APP_VERSION = 'v1.4';
 const STORE = 'pets.data.v1';
 const FOLDER = 'Pets', FILE = 'pets.json';
 const BASE = location.origin + location.pathname.replace(/index\.html$/, '');
@@ -158,6 +166,7 @@ function store() {
   catch (e) { storeError = 'Telefonens lagring är full. Ändringen finns kvar bara tills appen stängs, om den inte hinner sparas i OneDrive.'; }
 }
 let unsaved = false; // something here has not reached OneDrive
+const notSaved = () => unsaved || photos.anyWaiting();
 function change(next) { if (next === doc) return; doc = next; unsaved = true; store(); render(); syncSoon(); }
 const list = (kind) => doc.records.filter((r) => r.kind === kind);
 const find = (id, kind) => doc.records.find((r) => r.id === id && r.kind === kind);
@@ -197,7 +206,7 @@ function syncNow() {
   sync.running = (async () => {
     const first = !sync.at;
     try {
-      if (await openTheFolder()) { await syncFile(); sync.state = 'ok'; sync.at = Date.now(); rememberFolder(); } else sync.state = 'nofolder';
+      if (await openTheFolder()) { await syncFile(); await photos.upload(od); sync.state = 'ok'; sync.at = Date.now(); rememberFolder(); photos.prune(list('photo').map((p) => p.id)); } else sync.state = 'nofolder';
       sync.text = '';
     } catch (e) { syncError(e); }
     sync.running = null;
@@ -333,19 +342,19 @@ function guestPage() {
 }
 const guestBar = () => (od.connected() ? '<div class="guest"><span><b>Inte min dator.</b> Inget sparas här.</span><button class="btn" data-do="guest-out">Logga ut</button></div>' : '');
 async function guestOn() {
-  if (od.connected() && unsaved) await syncNow();
+  if (od.connected() && notSaved()) await syncNow();
   const here = doc.records.length || od.connected() || readOnly;
-  if (here && !confirm('Pets har redan uppgifter på den här enheten. De tas bort härifrån, och du loggas ut ur Pets.' + (od.connected() && !unsaved && sync.at ? ' Allt finns kvar i OneDrive.' : ' Det som inte har hunnit sparas i OneDrive försvinner helt.') + ' Använd inte det här på din egen telefon. Fortsätta?')) return;
+  if (here && !confirm('Pets har redan uppgifter på den här enheten. De tas bort härifrån, och du loggas ut ur Pets.' + (od.connected() && !notSaved() && sync.at ? ' Allt finns kvar i OneDrive.' : ' Det som inte har hunnit sparas i OneDrive försvinner helt.') + ' Använd inte det här på din egen telefon. Fortsätta?')) return;
   clearTimeout(sync.timer);
   if (sync.running) await sync.running;
   await setGuest(true); location.reload();
 }
 // Nothing may be left in the page itself either: the browser can bring it back with the Back button.
-function forget() { clearTimeout(sync.timer); od.disconnect(); doc = core.emptyDoc(); draft = { text: '', files: [], here: '' }; unsaved = false; if (sheet.open) closeSheet(); sheet.innerHTML = ''; $('app').innerHTML = ''; }
+function forget() { clearTimeout(sync.timer); od.disconnect(); doc = core.emptyDoc(); draft = blankDraft(); unsaved = false; photos.forget(); dropUrls(); if (sheet.open) closeSheet(); sheet.innerHTML = ''; $('app').innerHTML = ''; }
 async function guestOut() {
   if (sync.running) await sync.running;
-  if (unsaved) await syncNow();
-  if (unsaved && !confirm('Den senaste ändringen är inte sparad i OneDrive. Logga ut ändå?')) return;
+  if (notSaved()) await syncNow();
+  if (notSaved() && !confirm('Den senaste ändringen är inte sparad i OneDrive. Logga ut ändå?')) return;
   forget();
   $('app').innerHTML = '<h1>Loggar ut …</h1><p>Vänta tills Microsoft visar att du är utloggad. Stäng sedan fönstret.</p>';
   // The choice itself stays until the tab is closed, so that going back to Pets does not start saving things.
@@ -353,7 +362,7 @@ async function guestOut() {
   location.replace(od.logoutUrl);
 }
 if (guest) {
-  window.addEventListener('beforeunload', (e) => { if (unsaved) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { if (notSaved()) { e.preventDefault(); e.returnValue = ''; } });
   window.addEventListener('pagehide', forget);
   window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 }
@@ -362,16 +371,16 @@ function homePage() {
   let html = '<div class="top"><a href="https://karmadonkey.github.io/Familjeappar/">← Familjeappar</a><a href="#settings">Inställningar</a></div><h1>Pets</h1><div id="status"></div>';
   const all = animals();
   if (!all.length) html += '<div class="card"><p>Här samlas allt om familjens djur.</p><p class="soft">Lägg till ett djur, eller logga in för att hämta familjens uppgifter.</p></div>';
-  html += todoHtml(all) + feedToday(all);
+  html += todoHtml(all) + GROUPS.map(sheetNotice).join('') + feedToday(all);
   GROUPS.forEach((g) => {
     const mine = animals(g.id);
     if (!mine.length) return;
-    html += '<h2>' + g.name + '</h2><a class="btn main full" href="#emergency/' + g.id + '">Nödinformation</a>' + mine.map((a) =>
+    html += '<h2>' + g.name + '</h2><a class="btn main full" href="#emergency/' + g.id + '">Nödinformation</a><a class="btn full" href="#sitter/' + g.id + '">Instruktion till vakten</a>' + mine.map((a) =>
       '<a class="card animal" href="#animal/' + esc(a.id) + '">' + photo(a) + '<span><b>' + esc(a.f.name) + '</b><span class="soft">' +
       esc([a.f.breed, core.age(a.f.birth, today())].filter(Boolean).join(', ') || g.one) + '</span></span></a>').join('');
   });
   html += '<h2>Kontakter</h2><a class="btn full" href="#contacts">Veterinär, försäkring och vi (' + contacts().length + ')</a>' +
-    '<button class="btn full" data-do="import">Lägg till från papper eller skärmbild</button><button class="btn full" data-do="add-animal">Lägg till ett djur</button>' + (od.connected() ? '' : GUEST);
+    '<button class="btn full" data-do="import">Lägg till från papper eller skärmbild</button><button class="btn full" data-do="add-animal">Lägg till ett djur</button>' + (all.length ? '<h2>Utskrift</h2><button class="btn full" data-do="print" data-id="binder">Pärm med allt om djuren</button><p class="soft">Som PDF och Word, att skriva ut eller spara.</p>' : '') + (od.connected() ? '' : GUEST);
   return html;
 }
 function animalPage(id) {
@@ -565,9 +574,9 @@ function settingsPage() {
 function route() { const [page, id] = location.hash.slice(1).split('/'); return { page, id: id ? decodeURIComponent(id) : '' }; }
 function render() {
   let r; try { r = route(); } catch (e) { r = { page: '' }; }
-  const html = guest && !sync.at ? guestPage() : r.page === 'animal' ? animalPage(r.id) : r.page === 'log' ? logPage(r.id) : r.page === 'contacts' ? contactsPage() : r.page === 'emergency' ? emergencyPage(r.id) : r.page === 'settings' ? settingsPage() : homePage();
+  const html = guest && !sync.at ? guestPage() : r.page === 'animal' ? animalPage(r.id) : r.page === 'log' ? logPage(r.id) : r.page === 'contacts' ? contactsPage() : r.page === 'emergency' ? emergencyPage(r.id) : r.page === 'sitter' ? sitterPage(r.id) : r.page === 'settings' ? settingsPage() : homePage();
   $('app').innerHTML = (guest ? guestBar() : '') + html + '<div class="version"><span id="syncLine"></span><br>Pets ' + APP_VERSION + '</div>';
-  drawStatus();
+  drawStatus(); drawPhotos();
 }
 
 // ---------- sheets ----------
@@ -877,7 +886,8 @@ function keySheet(then) {
 }
 
 // What the user has added but not read yet. Kept if the reading fails, so nothing has to be added again.
-let draft = { text: '', files: [], here: '' };
+const blankDraft = (o) => Object.assign({ text: '', files: [], here: '', sitter: '' }, o);
+let draft = blankDraft();
 const MAX_FILES = 12, MAX_SIZE = 26e6; // base64 characters; a request may be 32 MB
 const readFile = (file) => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = no; fr.readAsDataURL(file); });
 // Smaller images are read just as well. A very tall screenshot is cut in pieces, or its text would be too small.
@@ -897,30 +907,58 @@ async function imageParts(file) {
     return out;
   } finally { URL.revokeObjectURL(url); }
 }
+// A photo as it is stored: big enough to print, small enough to send. { blob, data, w, h }
+async function picture(x) {
+  const url = URL.createObjectURL(x instanceof Blob ? x : new Blob([x.bytes], { type: x.type }));
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const k = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(img.naturalWidth * k)); cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    const data = cv.toDataURL('image/jpeg', 0.82); if (!core.isPhoto(data)) throw new Error('image');
+    return { data, blob: await (await fetch(data)).blob(), w: cv.width, h: cv.height };
+  } finally { URL.revokeObjectURL(url); }
+}
+// Word: the text, and the pictures with their place in it marked [[Bild 1]].
+async function wordParts(file, add) {
+  const d = await readDocx(new Uint8Array(await file.arrayBuffer())), at = {};
+  for (let i = 0; i < d.images.length; i++) { const k = await picture(d.images[i]).catch(() => null); if (k) { add.keep.push(k); at[i + 1] = add.keep.length; } }
+  add.text = d.text.replace(/\[\[Bild (\d+)\]\]/g, (m, n) => (draft.sitter && at[n] ? '[[Bild ' + at[n] + ']]' : ''));
+  if (!draft.sitter) { add.parts = add.keep.map((k) => k.data); add.keep = []; }
+  if (!add.text && !add.keep.length && !add.parts.length) throw new Error('empty');
+}
 async function addFiles(files) {
   const say = (t) => { if ($('impErr')) $('impErr').textContent = t; };
   say('');
   for (const file of files) {
     try {
       const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
-      const parts = pdf ? [(await readFile(file)).replace(/^data:[^,]*,/, 'data:application/pdf;base64,')] : await imageParts(file);
-      const size = draft.files.concat({ parts }).reduce((n, f) => n + f.parts.reduce((m, p) => m + p.length, 0), 0), count = draft.files.reduce((n, f) => n + f.parts.length, parts.length);
-      if (size > MAX_SIZE || count > MAX_FILES) { say('Det blir för mycket på en gång. Läs in det som finns här först, och ta resten sedan.'); break; }
-      draft.files.push({ name: file.name || (pdf ? 'PDF' : 'Bild'), pdf, parts });
-    } catch (e) { say((file.name || 'Filen') + ' gick inte att läsa. Det måste vara en bild eller en PDF.'); }
+      const word = /\.docx$/i.test(file.name || '') || /wordprocessingml/.test(file.type), now = draft;
+      if (/\.doc$/i.test(file.name || '')) { say(file.name + ' är i ett gammalt Word-format. Spara den som .docx eller PDF först.'); continue; }
+      if (pdf || word) say('Öppnar ' + (file.name || 'filen') + ' …');
+      const add = { name: file.name || (pdf ? 'PDF' : 'Bild'), pdf, text: '', parts: [], keep: [] };
+      if (word) await wordParts(file, add);
+      else if (pdf) { add.parts = [(await readFile(file)).replace(/^data:[^,]*,/, 'data:application/pdf;base64,')]; if (draft.sitter) for (const im of pdfImages(new Uint8Array(await file.arrayBuffer()))) { const k = await picture(im).catch(() => null); if (k) add.keep.push(k); } }
+      else { add.parts = await imageParts(file); if (draft.sitter) add.keep = [await picture(file)]; }
+      if (draft !== now) return; // closed in the meantime
+      say('');
+      const files = draft.files.concat(add), size = files.reduce((n, f) => n + f.text.length + f.parts.reduce((m, p) => m + p.length, 0) + f.keep.reduce((m, p) => m + p.data.length, 0), 0), count = files.reduce((n, f) => n + Math.max(f.parts.length, f.keep.length), 0);
+      if (size > MAX_SIZE || count > (draft.sitter ? 60 : MAX_FILES)) { say('Det blir för mycket på en gång. Läs in det som finns här först, och ta resten sedan.'); break; }
+      draft.files.push(add);
+    } catch (e) { say((file.name || 'Filen') + ' gick inte att läsa. Det måste vara en bild, en PDF eller en Word-fil (.docx).'); }
   }
   drawFiles();
 }
 function drawFiles() {
   if (!$('impFiles')) return;
-  $('impFiles').innerHTML = draft.files.map((f, i) => '<div class="log"><div class="row" style="align-items:center;flex-wrap:nowrap">' + (f.pdf ? '' : '<img alt="" src="' + f.parts[0] + '">') + '<span>' + esc(f.name) + '</span></div><button type="button" class="btn" data-drop="' + i + '" aria-label="Ta bort ' + esc(f.name) + '">Ta bort</button></div>').join('');
+  $('impFiles').innerHTML = draft.files.map((f, i) => '<div class="log"><div class="row" style="align-items:center;flex-wrap:nowrap">' + (f.pdf || !f.parts[0] ? '' : '<img alt="" src="' + f.parts[0] + '">') + '<span>' + esc(f.name) + ((f.pdf || f.text) && f.keep.length ? '<br><span class="soft">' + f.keep.length + (f.keep.length === 1 ? ' bild' : ' bilder') + ' hittades</span>' : '') + '</span></div><button type="button" class="btn" data-drop="' + i + '" aria-label="Ta bort ' + esc(f.name) + '">Ta bort</button></div>').join('');
 }
 function importSheet(error = '', badKey = false) {
-  openSheet('<form novalidate><h2 style="margin-top:0">Lägg till från papper eller skärmbild</h2><p class="soft">Från veterinären, Jordbruksverket, försäkringsbolaget eller något annat om djuren. Flera bilder kan läsas samtidigt. Du granskar allt innan det sparas.</p>' +
+  openSheet('<form novalidate><h2 style="margin-top:0">' + (draft.sitter ? 'Läs in en gammal instruktion</h2><p class="soft">En Word-fil, PDF eller bilder. Texten delas upp under rubriker, och bilderna följer med. Du granskar allt innan det sparas.</p>' : 'Lägg till från papper eller skärmbild</h2><p class="soft">Från veterinären, Jordbruksverket, försäkringsbolaget eller något annat om djuren. Flera bilder kan läsas samtidigt. Du granskar allt innan det sparas.</p>') +
     '<label for="impText">Text</label><textarea id="impText" style="min-height:130px" placeholder="Klistra in text eller en skärmbild här">' + esc(draft.text) + '</textarea>' +
-    '<div class="row" style="margin-top:10px">' + (navigator.clipboard && navigator.clipboard.read ? '<button type="button" class="btn" id="impPaste">Klistra in</button>' : '') + '<button type="button" class="btn" id="impPick">Bild, foto eller PDF</button></div>' +
-    '<input type="file" id="impFile" accept="image/*,application/pdf" multiple hidden><div class="files" id="impFiles" style="margin-top:10px"></div>' +
-    '<p class="soft" style="margin-top:12px">När du trycker på Läs in skickas texten och bilderna till Claude, som tolkar dem. Det gäller allt som syns, även namn och adress. Bilderna sparas inte i Pets.</p>' +
+    '<div class="row" style="margin-top:10px">' + (navigator.clipboard && navigator.clipboard.read ? '<button type="button" class="btn" id="impPaste">Klistra in</button>' : '') + '<button type="button" class="btn" id="impPick">Bild, PDF eller Word</button></div>' +
+    '<input type="file" id="impFile" accept="image/*,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden><div class="files" id="impFiles" style="margin-top:10px"></div>' +
+    '<p class="soft" style="margin-top:12px">När du trycker på Läs in skickas texten och bilderna till Claude, som tolkar dem. Det gäller allt som syns, även namn och adress' + (draft.sitter ? ' och koder. Stryk koderna först om du inte vill skicka dem.' : '. Bilderna sparas inte i Pets.') + '</p>' +
     '<p class="err" id="impErr" role="alert">' + esc(error) + '</p>' + (badKey ? '<button type="button" class="btn full" id="impKey">Byt nyckel</button>' : '') +
     '<div class="bar"><button type="button" class="btn" id="cancel">Avbryt</button><button class="btn main">Läs in</button></div></form>');
   drawFiles();
@@ -966,8 +1004,17 @@ async function readDraft() {
     if (stop.signal.aborted) return;
     if (!apiKey) { keySheet(readDraft); return; }
     ai = await import('./ai.js');
+    if (draft.sitter) {
+      const answer = await ai.callStructured({ apiKey, system: sit.SYSTEM, schema: sit.SCHEMA, signal: stop.signal, user: sitterBlocks() });
+      if (stop.signal.aborted) return;
+      sheetStop = null;
+      const kept = draft.files.flatMap((f) => f.keep);
+      sitterReview(sit.read(answer, kept.length), kept);
+      return;
+    }
     const blocks = draft.files.flatMap((f) => f.parts.map((p) => ({ type: f.pdf ? 'document' : 'image', source: { type: 'base64', media_type: f.pdf ? 'application/pdf' : 'image/jpeg', data: p.slice(p.indexOf(',') + 1) } })));
-    if (draft.text.trim()) blocks.push({ type: 'text', text: '<material>\n' + draft.text.trim() + '\n</material>' });
+    const typed = draft.files.map((f) => f.text).concat(draft.text.trim()).filter(Boolean).join('\n\n');
+    if (typed) blocks.push({ type: 'text', text: '<material>\n' + typed + '\n</material>' });
     const answer = await ai.callStructured({ apiKey, system: imp.SYSTEM, schema: imp.SCHEMA, signal: stop.signal, user: blocks.concat({ type: 'text', text: 'Sort this material into the pet app.' }) });
     if (stop.signal.aborted) return;
     sheetStop = null;
@@ -1045,7 +1092,7 @@ function reviewSheet({ entries, unclear }) {
     }
     let next = doc;
     picked.forEach((chosen, i) => { if (chosen) next = imp.apply(next, entries[i].kind, at[i], chosen, who(), today()); });
-    draft = { text: '', files: [], here: '' };
+    draft = blankDraft();
     closeSheet(); change(next);
   };
 }
@@ -1054,6 +1101,200 @@ function sourceSheet(x) {
   openSheet('<div class="pad"><h2 style="margin-top:0">' + esc(x.f.title) + '</h2><p class="soft">Inläst ' + esc(showDate(x.f.date)) + (core.lastChange(x).who ? ' av ' + esc(core.lastChange(x).who) : '') + '</p><p style="white-space:pre-line;overflow-wrap:anywhere">' + esc(x.f.text) + '</p><button type="button" class="btn danger full" id="del">Ta bort</button>' + closeBar);
   sheet.oncancel = null; $('close').onclick = closeSheet;
   $('del').onclick = () => { if (!readOnly && confirm('Ta bort för hela familjen?')) { closeSheet(); change(core.remove(doc, x.id)); } };
+}
+
+// ---------- the sitter's instructions ----------
+const SHEET = { cats: 'Kattvakt', dogs: 'Hundvakt' };
+let urls = new Map(); // photo id -> address in this page
+function dropUrls() { urls.forEach((u) => URL.revokeObjectURL(u)); urls = new Map(); }
+function drawPhotos() {
+  document.querySelectorAll('img[data-photo]:not([src])').forEach(async (img) => {
+    const id = img.dataset.photo, b = urls.has(id) ? null : await photos.get(id, od);
+    if (b && !urls.has(id)) urls.set(id, URL.createObjectURL(b));
+    if (urls.has(id)) img.src = urls.get(id); else img.replaceWith(Object.assign(document.createElement('p'), { className: 'soft', textContent: 'Bilden är inte hämtad än.' }));
+  });
+}
+function sheetNotice(g) {
+  if (!animals(g.id).length || !sit.tripSoon(doc, g.id, today())) return '';
+  const state = sit.sheetState(doc, g.id, today()); if (!state) return '';
+  return '<div class="card notice"><h3>' + (state === 'missing' ? 'Vaktbladet för ' + g.name.toLowerCase() + ' är inte gjort' : 'Vaktbladet för ' + g.name.toLowerCase() + ' är inaktuellt') + '</h3><p>' + (state === 'missing' ? 'Vakten börjar ' + esc(showDate(sit.sitterOf(doc, g.id).from)) + '.' : 'Något har ändrats sedan det gjordes.') + '</p><a class="btn" href="#sitter/' + g.id + '">Öppna</a></div>';
+}
+function sitterPage(gid) {
+  const g = GROUPS.find((x) => x.id === gid) || GROUPS[0], s = sit.sitterOf(doc, g.id), all = sit.sections(doc, g.id), made = sit.printOf(doc, g.id), state = sit.sheetState(doc, g.id, today());
+  const trip = facts({ kind: 'sitter', f: s }, SITTER.flatMap((x) => x[1])), btn = (act, id, text, label) => '<button class="btn" data-do="' + act + '" data-id="' + esc(id) + '"' + (label ? ' aria-label="' + esc(label) + '"' : '') + '>' + text + '</button>';
+  let html = top('#', 'Pets') + '<h1>Till ' + SHEET[g.id].toLowerCase() + 'en</h1><div id="status"></div>';
+  html += '<button class="btn main full" data-do="print" data-id="' + g.id + '">Gör vaktblad</button><p class="soft">' + (made.at ? 'Senast gjort ' + esc(new Date(made.at).toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' })) + '.' + (state === 'stale' ? ' Något har ändrats sedan dess, så gör ett nytt.' : '') : 'PDF och Word, att skriva ut eller skicka. Kontakter och uppgifter om djuren hämtas automatiskt.') + '</p>';
+  if (s.to && s.to < today()) html += '<div class="card notice"><h3>Datumen har passerat</h3><p>Ändra dem inför nästa resa.</p></div>';
+  html += '<section class="card"><h3>Resan och vård</h3>' + (trip || '<p class="soft">Datum, ersättning och vad som gäller om ett djur blir sjukt.</p>') + '<button class="btn" style="margin-top:12px" data-do="edit-sitter" data-id="' + g.id + '">' + (trip ? 'Redigera' : 'Fyll i') + '</button></section>';
+  if (all.length && animals(g.id).some((a) => ration(a) || a.f.foodAmount)) html += '<p class="soft">Mängden mat per djur hämtas från djurkorten och står före avsnitten på bladet. Kontrollera att texten här inte säger något annat.</p>';
+  all.forEach((x, i) => {
+    html += '<section class="card"><h3>' + esc(x.f.title) + (x.f.secret === 'y' ? ' <span class="tag">Kod eller nyckel</span>' : '') + '</h3>' + (x.f.text ? '<p style="white-space:pre-line;overflow-wrap:anywhere">' + esc(x.f.text) + '</p>' : '') +
+      sit.photos(doc, x.id).map((p) => '<figure class="pic"><img data-photo="' + esc(p.id) + '" alt="' + esc(p.f.caption || 'Bild till ' + x.f.title) + '">' + (p.f.caption ? '<figcaption class="soft">' + esc(p.f.caption) + '</figcaption>' : '') + '</figure>').join('') +
+      '<div class="row">' + btn('edit-section', x.id, 'Redigera') + (i ? btn('edit-up', x.id, 'Flytta upp', 'Flytta upp ' + x.f.title) : '') + '</div></section>';
+  });
+  return html + '<button class="btn full" data-do="add-section" data-id="' + g.id + '">Lägg till ett avsnitt</button><button class="btn full" data-do="import-sitter" data-id="' + g.id + '">Läs in från Word, PDF eller bilder</button>';
+}
+function moveUp(x) {
+  if (!x) return;
+  const all = sit.sections(doc, x.f.group), i = all.findIndex((y) => y.id === x.id); if (i < 1) return;
+  [all[i - 1], all[i]] = [all[i], all[i - 1]];
+  let next = doc; all.forEach((y, n) => { next = core.setFields(next, y.id, 'section', { order: n + 1 }, who()); });
+  change(next);
+}
+function sectionSheet(gid, rec) {
+  const id = rec ? rec.id : core.newId(), old = rec ? sit.photos(doc, id) : [], now = old.map((p) => ({ id: p.id, caption: p.f.caption || '' }));
+  const raw = (k) => $('f-' + k).value.trim();
+  openSheet('<form novalidate><h2 style="margin-top:0">' + (rec ? 'Redigera avsnitt' : 'Nytt avsnitt') + '</h2>' + SECTION.map((f) => input(rec, f)).join('') + '<datalist id="heads">' + HEADINGS.map((h) => '<option value="' + h + '">').join('') + '</datalist>' +
+    '<p class="soft">Börja en rad med - för att få en punkt.</p><h2>Bilder</h2><div id="pics"></div><button type="button" class="btn full" id="picAdd">Lägg till bild</button><input type="file" id="picFile" accept="image/*" multiple hidden>' +
+    (rec ? '<button type="button" class="btn danger full" id="del">Ta bort avsnittet</button>' : '') + '<p class="err" id="formErr" role="alert"></p><div class="bar"><button type="button" class="btn" id="cancel">Avbryt</button><button class="btn main">Spara</button></div></form>');
+  $('f-title').setAttribute('list', 'heads'); $('f-secret').options[0].textContent = 'Nej'; $('f-secret').remove(2);
+  if (rec && rec.f.secret === 'n') $('f-secret').value = '';
+  const read = () => now.forEach((p, i) => { const el = $('cap' + i); if (el) p.caption = el.value.trim(); });
+  const draw = () => { $('pics').innerHTML = now.map((p, i) => '<div class="sug"><img class="thumb" alt="" ' + (p.pic ? 'src="' + p.pic.data + '"' : 'data-photo="' + esc(p.id) + '"') + '><label for="cap' + i + '">Bildtext</label><input id="cap' + i + '" value="' + esc(p.caption) + '" autocomplete="off"><button type="button" class="btn" style="margin-top:8px" data-rm="' + i + '">Ta bort bilden</button></div>').join(''); drawPhotos(); };
+  draw();
+  const shot = () => { read(); return JSON.stringify([SECTION.map((f) => raw(f[0])), now.map((p) => [p.id, p.caption])]); }, opened = shot();
+  const mayLeave = () => shot() === opened || confirm('Stänga utan att spara?');
+  sheet.oncancel = (e) => { if (e.target === sheet && !mayLeave()) e.preventDefault(); };
+  $('cancel').onclick = () => { if (mayLeave()) closeSheet(); };
+  $('pics').onclick = (e) => { const b = e.target.closest('[data-rm]'); if (b) { read(); now.splice(Number(b.dataset.rm), 1); draw(); } };
+  $('picAdd').onclick = () => $('picFile').click();
+  $('picFile').onchange = async () => {
+    const files = [...$('picFile').files], form = sheet.querySelector('form'); $('picFile').value = '';
+    for (const f of files) { const pic = await picture(f).catch(() => null); if (!form.isConnected) return; if (pic) { read(); now.push({ id: core.newId(), caption: '', pic }); draw(); } else $('formErr').textContent = 'Bilden gick inte att läsa.'; }
+  };
+  if (rec) $('del').onclick = async () => {
+    if (!confirm('Ta bort avsnittet och dess bilder för hela familjen?')) return;
+    closeSheet(); let next = core.remove(doc, id);
+    for (const p of sit.photos(doc, id)) { next = core.remove(next, p.id); await photos.drop(p.id); }
+    change(next);
+  };
+  sheet.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault(); read();
+    if (!raw('title')) { $('formErr').textContent = 'Fyll i rubrik.'; $('f-title').focus(); return; }
+    if (rec && !find(id, 'section')) { $('formErr').textContent = 'Någon annan har tagit bort det här under tiden. Det går inte att spara.'; return; }
+    const values = Object.fromEntries(SECTION.map((f) => [f[0], raw(f[0])]).filter(([k, v]) => !rec || v !== String(rec.f[k] ?? '')));
+    closeSheet();
+    let full = false;
+    for (const p of now) if (p.pic && !await photos.put(p.id, p.pic.blob)) full = true;
+    const gone = old.filter((p) => !now.some((x) => x.id === p.id));
+    for (const p of gone) await photos.drop(p.id);
+    let next = core.setFields(doc, id, 'section', Object.assign(rec ? {} : { group: gid, order: sit.nextOrder(sit.sections(doc, gid)) }, values), who());
+    gone.forEach((p) => { next = core.remove(next, p.id); });
+    now.forEach((p, i) => { if (p.pic || find(p.id, 'photo')) next = core.setFields(next, p.id, 'photo', { section: id, caption: p.caption, order: i + 1 }, who()); });
+    change(next); if (full && !guest) photoWarning();
+  };
+}
+function photoWarning() { plainSheet('<h2 style="margin-top:0">Bilden är inte sparad på telefonen</h2><p>Låt Pets vara öppen tills det står Sparat i OneDrive längst ner på sidan.</p>'); }
+// What Claude gets: every picture has a number, so that the answer can say where it belongs.
+function sitterBlocks() {
+  const out = [], b64 = (d) => d.slice(d.indexOf(',') + 1), img = (d) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64(d) } }); let n = 0;
+  draft.files.forEach((f) => {
+    const from = n;
+    if (f.text) out.push({ type: 'text', text: '<material>\n' + f.text.replace(/\[\[Bild (\d+)\]\]/g, (m, k) => '[[Bild ' + (Number(k) + from) + ']]') + '\n</material>' });
+    if (f.pdf) out.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64(f.parts[0]) } });
+    f.keep.forEach((k) => { out.push({ type: 'text', text: 'Bild ' + (++n) + ':' }); if (f.parts.length && !f.pdf) out.push(...f.parts.map(img)); else out.push(img(k.data)); });
+  });
+  if (draft.text.trim()) out.push({ type: 'text', text: '<material>\n' + draft.text.trim() + '\n</material>' });
+  return out.concat({ type: 'text', text: 'Sort this instruction into the pet app. The numbered pictures are the ones in the material.' });
+}
+function sitterReview(a, kept) {
+  let gid = a.group || draft.sitter, rows = [];
+  const tripFields = SITTER.flatMap((x) => x[1]).filter((f) => f[0] in a.trip);
+  const chk = (id, label, on, tag) => '<label class="chk"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><span>' + esc(label) + (tag ? ' <span class="tag ' + (tag === 'Ersätter' ? 'change' : '') + '">' + tag + '</span>' : '') + '</span></label>';
+  const thumb = (n) => '<img class="thumb" alt="" src="' + kept[n - 1].data + '">';
+  const draw = () => {
+    const now = sit.sitterOf(doc, gid), have = []; let html = '';
+    rows = a.sections.map((x) => { const old = sit.sectionLike(doc, gid, x.title); return { old, same: !!old && (old.f.text || '') === x.text }; });
+    const mine = tripFields.filter((f) => { if (now[f[0]] === a.trip[f[0]]) { have.push(f[1]); return false; } return true; });
+    if (mine.length) html += '<section class="card"><h3>Resan och vård</h3>' + mine.map((f) => '<div class="sug">' + chk('t-' + f[0], f[1], !now[f[0]], now[f[0]] ? 'Ersätter' : '') + input({ f: a.trip }, f, 'tv-', true) + '</div>').join('') + '</section>';
+    a.sections.forEach((x, i) => {
+      if (rows[i].same) { have.push(x.title); return; }
+      const on = !rows[i].old;
+      html += '<section class="card">' + chk('s' + i, x.title, on, on ? '' : 'Ersätter') + (on ? '' : '<p class="soft" style="white-space:pre-line">Nu: ' + esc(rows[i].old.f.text || 'bara bilder') + '</p>') + '<label for="st' + i + '">Rubrik</label><input id="st' + i + '" value="' + esc(x.title) + '" autocomplete="off"><label for="sx' + i + '">Text</label><textarea id="sx' + i + '" style="min-height:130px">' + esc(x.text) + '</textarea>' + chk('sk' + i, 'Innehåller kod eller nyckelinformation', x.secret) +
+        x.pictures.map((p, j) => '<div class="sug">' + thumb(p.number) + chk('p' + i + '-' + j, 'Ta med bilden', true) + '<input aria-label="Bildtext" id="pc' + i + '-' + j + '" value="' + esc(p.caption) + '" autocomplete="off"></div>').join('') + '</section>';
+    });
+    a.animals.forEach((x, i) => { x.rec = list('animal').find((y) => String(y.f.name || '').trim().toLowerCase() === x.name.toLowerCase()); if (x.rec) html += '<section class="card">' + thumb(x.picture) + chk('a' + i, 'Profilbild för ' + x.rec.f.name, !x.rec.f.photo, x.rec.f.photo ? 'Ersätter' : '') + '</section>'; });
+    a.contacts.forEach((c, i) => {
+      c.at = imp.match(doc, { kind: 'contact', name: c.name, fields: c }); if (c.at !== 'new') { have.push(c.name); return; }
+      html += '<section class="card">' + chk('c' + i, 'Kontakt: ' + c.name, true) + CONTACT[0][1].filter((f) => ['role', 'name', 'phone', 'email', 'notes'].includes(f[0])).map((f) => input({ f: c }, f, 'c' + i + '-')).join('') + '</section>';
+    });
+    $('found').innerHTML = html + (have.length ? '<p class="soft">Finns redan: ' + esc(have.join(', ')) + '.</p>' : '') || '<p>Claude hittade ingen instruktion.</p>';
+  };
+  openSheet('<form novalidate><h2 style="margin-top:0">Granska</h2><p class="soft">Jämför med originalet, särskilt koder och telefonnummer. Ta bort bocken för det som inte ska sparas. Datum för den gamla resan är inte med.</p>' +
+    (a.unclear.length ? '<div class="card notice"><h3>Kontrollera själv</h3>' + a.unclear.map((t) => '<p>' + esc(t) + '</p>').join('') + '</div>' : '') +
+    (animals(gid).some(ration) ? '<div class="card notice"><h3>Stämmer maten?</h3><p>Djurkorten har egna fodermängder. Ta bort gamla mängder ur texten, så att vakten bara ser de som gäller nu.</p></div>' : '') +
+    '<label for="grp">Gäller</label><select id="grp">' + GROUPS.map((g) => '<option value="' + g.id + '"' + (g.id === gid ? ' selected' : '') + '>' + g.name + '</option>').join('') + '</select><div id="found" style="margin-top:12px"></div><p class="err" id="formErr" role="alert"></p><div class="bar"><button type="button" class="btn" id="cancel">Avbryt</button><button class="btn main">Spara</button></div></form>');
+  draw();
+  $('grp').onchange = () => { gid = $('grp').value; draw(); };
+  const mayLeave = () => confirm('Stänga utan att spara?');
+  sheet.oncancel = (e) => { if (e.target === sheet && !mayLeave()) e.preventDefault(); };
+  $('cancel').onclick = () => { if (mayLeave()) closeSheet(); };
+  sheet.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault();
+    const on = (id) => $(id) && $(id).checked, val = (id) => $(id).value.trim();
+    const bad = a.sections.findIndex((x, i) => on('s' + i) && !val('st' + i));
+    if (bad >= 0) { $('formErr').textContent = 'Fyll i rubrik.'; $('st' + bad).focus(); return; }
+    const badC = a.contacts.findIndex((c, i) => on('c' + i) && (!val('c' + i + '-name') || !val('c' + i + '-role')));
+    if (badC >= 0) { $('formErr').textContent = 'Fyll i typ och namn.'; $('c' + badC + '-name').focus(); return; }
+    const chosen = { group: gid, trip: Object.fromEntries(tripFields.filter((f) => on('t-' + f[0])).map((f) => [f[0], val('tv-' + f[0])])),
+      sections: a.sections.map((x, i) => on('s' + i) && { title: val('st' + i), text: val('sx' + i), secret: on('sk' + i), id: rows[i].old && find(rows[i].old.id, 'section') ? rows[i].old.id : '', pictures: x.pictures.map((p, j) => on('p' + i + '-' + j) && { number: p.number, caption: val('pc' + i + '-' + j) }).filter(Boolean) }).filter(Boolean),
+      animals: a.animals.map((x, i) => on('a' + i) && x), contacts: a.contacts.map((c, i) => on('c' + i) && { values: Object.fromEntries(['role', 'name', 'phone', 'email', 'notes'].map((k) => [k, val('c' + i + '-' + k)]).filter((v) => v[1])) }).filter(Boolean) };
+    sheet.querySelector('.bar .main').disabled = true;
+    try { chosen.animals = await Promise.all(chosen.animals.filter((x) => x && find(x.rec.id, 'animal')).map(async (x) => ({ id: x.rec.id, photo: await shrink(kept[x.picture - 1].blob) }))); } catch (err) { chosen.animals = []; }
+    const plan = sit.apply(doc, chosen, who()); let full = false;
+    for (const p of plan.pictures) if (!await photos.put(p.id, kept[p.number - 1].blob)) full = true;
+    draft = blankDraft();
+    closeSheet();
+    // Merged, in case something came from the other phone while the pictures were stored.
+    change(core.merge(plan.doc, doc)); location.hash = 'sitter/' + gid;
+    if (full && !guest) photoWarning();
+  };
+}
+
+// ---------- sheets on paper ----------
+function printSheet(what) {
+  const groups = sit.parts(doc, what), off = new Set(sit.printOf(doc, what).off || []);
+  openSheet('<form novalidate><h2 style="margin-top:0">' + (what === 'binder' ? 'Pärm med allt om djuren' : 'Vaktblad: ' + GROUPS.find((g) => g.id === what).name) + '</h2><p class="soft">Ta bort bocken för det som inte ska vara med. Valen sparas till nästa gång.</p>' +
+    groups.map(([t, ps]) => '<h3 style="margin-top:18px">' + esc(t) + '</h3>' + ps.map((p) => '<label class="chk"><input type="checkbox" data-part="' + esc(p[0]) + '"' + (off.has(p[0]) ? '' : ' checked') + '><span>' + esc(p[1]) + (p[2] ? ' <span class="tag change">Kod eller nyckel</span>' : '') + '</span></label>').join('')).join('') +
+    (od.connected() && od.cfg.folder ? '<h3 style="margin-top:18px">Kopia</h3><label class="chk"><input type="checkbox" id="copy" checked><span>Spara en kopia i OneDrive</span></label><p class="soft">Den går att öppna på onedrive.com från vilken dator som helst.</p>' : '') +
+    '<p class="err" id="formErr" role="alert"></p><div class="bar"><button type="button" class="btn" id="cancel">Avbryt</button><button class="btn main">Skapa</button></div></form>');
+  sheet.oncancel = null; $('cancel').onclick = closeSheet;
+  sheet.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault();
+    const left = [...sheet.querySelectorAll('[data-part]')].filter((x) => !x.checked).map((x) => x.dataset.part), copy = !!$('copy') && $('copy').checked, form = sheet.querySelector('form'), b = form.querySelector('.bar .main');
+    b.disabled = true; b.textContent = 'Skapar …';
+    try {
+      const made = await makeSheets(what, left); if (!form.isConnected) return;
+      if (!readOnly) change(core.setFields(doc, 'print-' + what, 'print', { off: left, sig: made.sig, at: Date.now() }, who()));
+      doneSheet(what, made, copy);
+    } catch (err) { if (form.isConnected) { $('formErr').textContent = 'Det gick inte att skapa bladet. Försök igen.'; b.disabled = false; b.textContent = 'Skapa'; } }
+  };
+}
+async function makeSheets(what, off) {
+  const blocks = sit.content(doc, what, off, today()), sig = sit.signature(doc, what, off, today()), images = new Map(); let missing = 0;
+  await Promise.all(blocks.filter((b) => b.t === 'imgs').flatMap((b) => b.items).map(async (it) => {
+    try {
+      const blob = it.data ? await (await fetch(it.data)).blob() : await photos.get(it.id, od), url = URL.createObjectURL(blob), img = new Image();
+      try { img.src = url; await img.decode(); images.set(it.id || it.data, { bytes: new Uint8Array(await blob.arrayBuffer()), w: img.naturalWidth, h: img.naturalHeight }); } finally { URL.revokeObjectURL(url); }
+    } catch (e) { missing++; }
+  }));
+  const o = { title: blocks[0].text, footer: blocks[0].text + ', ' + showDate(today()) }, name = (SHEET[what] || 'Djurens uppgifter') + ' ' + today();
+  const { makePdf } = await import('./pdf.js');
+  return { sig, missing, files: [new File([makePdf(blocks, images, o)], name + '.pdf', { type: 'application/pdf' }), new File([makeDocx(blocks, images, o)], name + '.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })] };
+}
+function doneSheet(what, { files, missing }, copy) {
+  const links = files.map((f) => URL.createObjectURL(f)), can = files.map((f) => !!navigator.canShare && navigator.canShare({ files: [f] })), kind = ['PDF', 'Word'];
+  plainSheet('<h2 style="margin-top:0">Klart</h2>' + (missing ? '<div class="card notice"><p>' + (missing === 1 ? 'En bild' : missing + ' bilder') + ' kunde inte hämtas och saknas. Försök igen med uppkoppling.</p></div>' : '') +
+    (can[0] ? '<button class="btn main full" data-share="0">Skriv ut eller dela PDF</button>' : '') + '<a class="btn full' + (can[0] ? '' : ' main') + '" href="' + links[0] + '" target="_blank" rel="noopener">Öppna PDF</a>' + (can[1] ? '<button class="btn full" data-share="1">Dela Word</button>' : '') +
+    '<div class="row">' + files.map((f, i) => '<a class="btn" href="' + links[i] + '" download="' + esc(f.name) + '">Spara ' + kind[i] + '</a>').join('') + '</div>' +
+    (guest ? '<p class="soft" style="margin-top:12px">Sparar eller öppnar du filen här kan den ligga kvar på datorn. Ta bort den efteråt.</p>' : '') + '<p class="soft" style="margin-top:12px" id="copyMsg" role="status"></p>');
+  sheetStop = () => setTimeout(() => links.forEach((l) => URL.revokeObjectURL(l)), 60000);
+  sheet.querySelectorAll('[data-share]').forEach((b) => { b.onclick = () => navigator.share({ files: [files[b.dataset.share]] }).catch(() => {}); });
+  if (!copy) return;
+  const say = (t) => { if ($('copyMsg')) $('copyMsg').textContent = t; }, base = 'documents/' + (what === 'binder' ? 'binder' : 'sitter-' + what);
+  say('Sparar en kopia i OneDrive …');
+  Promise.all([od.writeBlob(od.cfg.folder, base + '.pdf', files[0]), od.writeBlob(od.cfg.folder, base + '.docx', files[1])])
+    .then(() => say('En kopia ligger i OneDrive, i mappen Pets/documents.'), () => say('Kopian kunde inte sparas i OneDrive. Gör bladet igen när du har uppkoppling.'));
 }
 
 document.addEventListener('click', (e) => {
@@ -1077,7 +1318,13 @@ document.addEventListener('click', (e) => {
   else if (act === 'edit-weight') weightSheet(find(b.dataset.id, 'weight'));
   else if (act === 'edit-ration') rationSheet(find(route().id, 'animal'), find(b.dataset.id, 'ration'));
   else if (act === 'scale') scaleSheet(b.dataset.id);
-  else if (act === 'import') { draft = { text: '', files: [], here: route().page === 'animal' ? route().id : '' }; importSheet(); }
+  else if (act === 'import') { draft = blankDraft({ here: route().page === 'animal' ? route().id : '' }); importSheet(); }
+  else if (act === 'import-sitter') { draft = blankDraft({ sitter: b.dataset.id }); importSheet(); }
+  else if (act === 'print') printSheet(b.dataset.id);
+  else if (act === 'edit-sitter') formSheet({ title: 'Resan och vård', groups: SITTER, rec: { f: sit.sitterOf(doc, b.dataset.id) }, check: (v) => (v.from && v.to && v.to < v.from ? 'Slutdatumet är före startdatumet.' : ''), save: (v) => change(core.setFields(doc, 'sitter-' + b.dataset.id, 'sitter', v, who())) });
+  else if (act === 'add-section') sectionSheet(b.dataset.id);
+  else if (act === 'edit-section') { const x = find(b.dataset.id, 'section'); if (x) sectionSheet(x.f.group, x); }
+  else if (act === 'edit-up') moveUp(find(b.dataset.id, 'section'));
   else if (act === 'source') sourceSheet(find(b.dataset.id, 'source'));
   else if (act === 'key') keySheet(() => { closeSheet(); render(); });
   else if (act === 'feed-day' && a) feedDaySheet(a, b.dataset.date);

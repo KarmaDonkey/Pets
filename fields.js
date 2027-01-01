@@ -27,7 +27,7 @@ export const ANIMAL = [
   ['Medicin och allergier', [
     ['medicine', 'Medicin', 'area'], ['allergies', 'Allergier', 'area']]]
 ];
-export const ROLES = [['emergency', 'Jourveterinär'], ['vet', 'Veterinär'], ['online', 'Onlineveterinär'], ['family', 'Vi'], ['insurance', 'Försäkring'], ['other', 'Annan']];
+export const ROLES = [['emergency', 'Jourveterinär'], ['vet', 'Veterinär'], ['online', 'Onlineveterinär'], ['family', 'Vi'], ['backup', 'Reservkontakt'], ['insurance', 'Försäkring'], ['other', 'Annan']];
 export const CONTACT = [['', [
   ['role', 'Typ', 'select', { options: ROLES, required: true }], ['name', 'Namn', 'text', { required: true }],
   ['phone', 'Telefon', 'tel'], ['address', 'Adress', 'area'], ['email', 'E-post', 'email'], ['web', 'Webbplats', 'url'],
@@ -48,3 +48,16 @@ export const RATION = [['', [
   ['from', 'Gäller från', 'date', { required: true }], ['dry', 'Bara torrfoder (g per dag)', 'num'],
   ['mixDry', 'Med blötmat: torrfoder (g per dag)', 'num'], ['mixWet', 'Med blötmat: påsar per dag', 'num'],
   ['kcal', 'Energi (kcal per dag)', 'num'], ['notes', 'Anteckningar', 'area']]]];
+
+// For the sitter, one record per group: id 'sitter-' + group.
+const YES_NO = { options: [['y', 'Ja'], ['n', 'Nej']] };
+export const SITTER = [['Resan', [
+  ['from', 'Från och med', 'date'], ['to', 'Till och med', 'date'], ['name', 'Vaktens namn'], ['pay', 'Ersättning'],
+  ['greeting', 'Hälsning först', 'area'], ['goodbye', 'Hälsning sist', 'area']]],
+['Om ett djur blir sjukt', [
+  ['careOk', 'Får vakten söka vård om ni inte går att nå?', 'select', YES_NO],
+  ['careLimit', 'Högsta kostnad utan att ni har sagt ja'], ['carePay', 'Så betalas vården', 'area']]]];
+// A heading with its text, in the order the family wants. Photos are records of their own (kind 'photo').
+export const SECTION = [['title', 'Rubrik', 'text', { required: true }], ['text', 'Text', 'area'],
+  ['secret', 'Innehåller kod eller nyckelinformation', 'select', YES_NO]];
+export const HEADINGS = ['Rutin', 'Mat', 'Vatten', 'Kattlåda', 'Promenader', 'Medicin', 'Adress', 'Vägbeskrivning', 'Nycklar och koder', 'Sopor', 'Städning', 'Vad som är normalt', 'När du ska ringa oss'];

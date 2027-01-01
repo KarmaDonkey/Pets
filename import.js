@@ -16,7 +16,7 @@ import * as wt from './weight.js';
 
 const flat = (groups) => groups.flatMap((g) => g[1]);
 // The family's own numbers are typed by hand: the owner's details on a paper are never read.
-const roles = ROLES.filter((r) => r[0] !== 'family');
+const roles = ROLES.filter((r) => r[0] !== 'family' && r[0] !== 'backup');
 const FIELDS = {
   animal: flat(ANIMAL), plan: flat(PLAN), ration: flat(RATION),
   contact: flat(CONTACT).map((f) => (f[0] === 'role' ? ['role', f[1], f[2], Object.assign({}, f[3], { options: roles })] : f))
