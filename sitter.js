@@ -14,6 +14,7 @@
 import { setFields, newId, isPhoto, canon } from './core.js';
 import { GROUPS, ANIMAL, CONTACT, PLAN, ROLES } from './fields.js';
 import { withoutIds } from './import.js';
+import { entries, typeName } from './journal.js';
 import * as wt from './weight.js';
 
 const str = (v) => String(v ?? '').trim();
@@ -95,7 +96,7 @@ export function apply(doc, chosen, who) {
 // ---------- 2. the sheet and the binder ----------
 const INFO = [['photo', 'Foton på djuren'], ['basic', 'Grunddata och chipnummer', 'Grunddata'], ['insurance', 'Försäkring', 'Försäkring'], ['food', 'Mat och fodermängd', 'Mat'],
   ['rx', 'Ordination', 'Ordination från veterinären'], ['medicine', 'Medicin och allergier', 'Medicin och allergier']];
-const MORE = [['plan', 'Viktplan'], ['weights', 'Vikter'], ['papers', 'Inlästa papper, hela texten']];
+const MORE = [['journal', 'Journal'], ['plan', 'Viktplan'], ['weights', 'Vikter'], ['papers', 'Inlästa papper, hela texten']];
 const binder = (what) => what === 'binder';
 const groupsIn = (what) => (binder(what) ? GROUPS : GROUPS.filter((g) => g.id === what));
 const animalsIn = (doc, what) => groupsIn(what).flatMap((g) => doc.records.filter((r) => r.kind === 'animal' && (r.f.group === g.id || (!GROUPS.some((x) => x.id === r.f.group) && g === GROUPS[0])) && (binder(what) || r.f.archived !== 'y')).sort(byName));
@@ -187,6 +188,7 @@ export function content(doc, what, off, today) {
       if (r.length) { add('h3', { text: title }); add('rows', { rows: r }); }
     });
     if (!many) return;
+    if (on('journal')) { const j = entries(doc, a.id); if (j.length) { add('h3', { text: 'Journal' }); add('rows', { rows: j.map((x) => [day(x.f.date) + (has(x.f.time) ? ' kl. ' + str(x.f.time) : ''), [typeName(x.f.type) + (has(x.f.title) ? ': ' + str(x.f.title) : ''), str(x.f.text), has(x.f.next) ? 'Nästa gång: ' + day(x.f.next) : ''].filter(Boolean).join('\n')]) }); } }
     if (on('plan')) { const r = rows(wt.planOf(doc, a.id), PLAN.flatMap((g) => g[1])); if (r.length) { add('h3', { text: 'Viktplan' }); add('rows', { rows: r }); } }
     if (on('weights')) { const w = wt.weights(doc, a.id); if (w.length) { add('h3', { text: 'Vikter' }); add('rows', { rows: w.slice().reverse().map((x) => [day(x.f.date), wt.showKg(x.f.grams) + ', ' + ((wt.SCALES.find((s) => s.id === x.f.scale) || { name: 'okänd våg' }).name).toLowerCase() + (has(x.f.note) ? '. ' + str(x.f.note) : '')]) }); } }
     if (on('papers')) doc.records.filter((r) => r.kind === 'source' && r.f.animal === a.id).sort((x, y) => (str(x.f.date) + x.id < str(y.f.date) + y.id ? 1 : -1)).forEach((x) => { add('h3', { text: str(x.f.title) + ' (inläst ' + day(x.f.date) + ')' }); add('p', { text: str(x.f.text) }); });

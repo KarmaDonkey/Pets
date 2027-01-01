@@ -11,7 +11,7 @@
   - source: animal, date (when it was added), title, text
 */
 import { setFields, newId } from './core.js';
-import { ANIMAL, CONTACT, PLAN, RATION, ROLES } from './fields.js';
+import { ANIMAL, CONTACT, PLAN, RATION, ROLES, JOURNAL, TYPES as KINDS } from './fields.js';
 import * as wt from './weight.js';
 
 const flat = (groups) => groups.flatMap((g) => g[1]);
@@ -22,6 +22,7 @@ const FIELDS = {
   contact: flat(CONTACT).map((f) => (f[0] === 'role' ? ['role', f[1], f[2], Object.assign({}, f[3], { options: roles })] : f))
 };
 const WEIGHT = [['date', 'Datum', 'date', { required: true }], ['grams', 'Vikt (kg)', 'kg', { required: true }]];
+const ENTRY = JOURNAL[0][1];
 export const SOURCE = [['title', 'Rubrik', 'text', { required: true }], ['text', 'Text', 'area', { required: true }]];
 const MAX_TEXT = 12000;
 
@@ -32,7 +33,8 @@ const pairs = (fields) => arr(obj({ key: { type: 'string', enum: fields.map((f) 
 export const SCHEMA = obj({
   animals: arr(obj({
     name: text, chip: text, fields: pairs(FIELDS.animal), plan: pairs(FIELDS.plan), ration: pairs(FIELDS.ration),
-    weights: arr(obj({ date: text, kg: text })), title: text, text
+    weights: arr(obj({ date: text, kg: text })),
+    journal: arr(obj({ type: { type: 'string', enum: KINDS.map((k) => k[0]) }, title: text, date: text, time: text, text, next: text })), title: text, text
   })),
   contacts: arr(obj({ fields: pairs(FIELDS.contact) })),
   unclear: arr(text)
@@ -66,6 +68,8 @@ ${describe(FIELDS.plan)}
 ${describe(FIELDS.ration)}
   dry is the amount when only dry food is given. mixDry and mixWet belong together: dry food plus a number of pouches of wet food. Leave out "from" if the material does not say when the amount starts.
 - weights: each dated weighing in the material. date may be an empty string if it is not given.
+- journal: each dated event about the animal's health and care: visits, vaccinations, deworming, symptoms, treatments, and booked visits. One entry for each vaccine and each date.
+  type: ${KINDS.map((k) => k[0] + ' = ' + k[1]).join(', ')}. title: short, for a vaccination the name of the vaccine or what it protects against. date: when it happened, or when it is booked. time: HH:MM, only for a booked visit. text: what was found and done, short. next: only if the material gives a date for the next time. Empty string for what is missing. Food amounts and weighings do not also get an entry here.
 - title: a short Swedish title for the paper, for example "Behandlingsråd" or "Registerutdrag", with no names.
 - text: the full content of the material about this animal, as readable Swedish text, without personal details as above and without menus, adverts and page numbers.
 
@@ -79,6 +83,7 @@ export function parse([, , type, o], v) {
   const s = String(v ?? '').trim();
   if (!s) return '';
   if (type === 'date') return wt.isDate(s) ? s : null;
+  if (type === 'time') return /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? s : null;
   if (type === 'kg') return wt.parseKg(s) || null;
   if (type === 'num') return wt.parseNumber(s.replace(/\s*(%|g|kg|kcal|dagar|st|påsar|påse)$/i, ''));
   if (type === 'select') return o.options.some((x) => x[0] === s) ? s : null;
@@ -109,12 +114,19 @@ export function read(answer) {
     const fields = readPairs(FIELDS.animal, a.fields, unclear), name = String(a.name || fields.name || '').trim(), chip = digits(a.chip || fields.chip);
     if (name) fields.name = name;
     if (chip) fields.chip = chip;
-    const e = { kind: 'animal', name, chip, fields, plan: readPairs(FIELDS.plan, a.plan, unclear), ration: readPairs(FIELDS.ration, a.ration, unclear), weights: [],
+    const e = { kind: 'animal', name, chip, fields, plan: readPairs(FIELDS.plan, a.plan, unclear), ration: readPairs(FIELDS.ration, a.ration, unclear), weights: [], journal: [],
       title: withoutIds(String(a.title || '').trim()) || 'Inläst papper', text: withoutIds(String(a.text || '').trim()) };
     if (e.text.length > MAX_TEXT) { e.text = e.text.slice(0, MAX_TEXT); unclear.push('Papprets text var lång, så slutet sparas inte.'); }
     list(a.weights).forEach((w) => {
       const grams = parse(WEIGHT[1], w.kg), date = parse(WEIGHT[0], w.date);
       if (grams) e.weights.push({ grams, date: date || '' }); else unclear.push('Vikten ”' + String(w.kg).slice(0, 40) + '” gick inte att tolka.');
+    });
+    list(a.journal).forEach((j) => {
+      if (!j || !KINDS.some((k) => k[0] === j.type)) return;
+      const x = readPairs(ENTRY, ENTRY.map((f) => ({ key: f[0], value: j[f[0]] })), unclear);
+      if (x.title) x.title = withoutIds(x.title);
+      if (x.next && x.date && x.next <= x.date) { unclear.push('Nästa gång för ”' + (x.title || j.type) + '” är före datumet, så det är inte med.'); delete x.next; }
+      e.journal.push(x);
     });
     entries.push(e);
   });
@@ -185,6 +197,8 @@ export function suggest(doc, e, target, today) {
   const ws = rec ? wt.weights(doc, target) : [];
   e.weights.forEach((w) => out.push({ type: 'weight', fields: WEIGHT, values: w, whole: true, note: w.date ? '' : 'Datum stod inte i underlaget.',
     state: ws.some((x) => x.f.scale === 'vet' && x.f.date === w.date && x.f.grams === w.grams) ? 'same' : 'new' }));
+  (e.journal || []).forEach((j) => out.push({ type: 'journal', fields: ENTRY, values: j, whole: true, note: j.date ? '' : 'Datum stod inte i underlaget.',
+    state: rec && doc.records.some((r) => r.kind === 'journal' && r.f.animal === target && r.f.type === j.type && r.f.date === j.date && same(r.f.title, j.title)) ? 'same' : 'new' }));
   if (e.text) out.push({ type: 'source', fields: SOURCE, values: { title: e.title, text: e.text }, whole: true,
     state: rec && doc.records.some((r) => r.kind === 'source' && r.f.animal === target && same(r.f.text, e.text)) ? 'same' : 'new' });
   return out;
@@ -206,6 +220,7 @@ export function apply(doc, kind, target, chosen, who, today) {
     else if (s.type === 'plan') { next = setFields(next, 'plan-' + id, 'plan', Object.assign({ animal: id }, v), who); start = start || 'start' in v || 'startDate' in v; }
     else if (s.type === 'ration') next = setFields(next, s.id || newId(), 'ration', Object.assign({ animal: id }, v), who);
     else if (s.type === 'weight') next = setFields(next, newId(), 'weight', Object.assign({ animal: id, scale: 'vet', method: 'direct' }, v), who);
+    else if (s.type === 'journal') next = setFields(next, newId(), 'journal', Object.assign({ animal: id }, v), who);
     else if (s.type === 'source') next = setFields(next, newId(), 'source', Object.assign({ animal: id, date: today }, v), who);
   });
   return start ? withStartWeight(next, id, who) : next;
