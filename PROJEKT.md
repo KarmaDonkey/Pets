@@ -8,9 +8,9 @@ inbjudningskoden).
 
 ## Status (2027-01-01)
 
-**v1.3 är live** (djurkort, kontakter, OneDrive, vikt, foderlogg, inläsning, läget "Inte min
-dator"). **v1.4 är byggd** (instruktion till vakten, vaktblad och pärm som PDF och Word). Läsningen
-är ännu inte provad mot riktiga Claude. Nästa steg är v1.5 (journal och kalender).
+**v1.4 är live** (djurkort, kontakter, OneDrive, vikt, foderlogg, inläsning, "Inte min dator",
+vaktblad och pärm). **v1.5 är byggd** (journal och kalender). Läsningen med riktiga Claude,
+utskrift från telefon och kalenderfilen på en riktig iPhone är ännu inte provade.
 **Bygg inget nytt steg förrän användaren har sagt ja**, och fråga innan du publicerar till `main`.
 
 Repot är publikt. Djurens journal, ordinationer, försäkringsnummer, chipnummer, telefonnummer och
@@ -116,9 +116,17 @@ Samla allt om familjens djur (tre katter och en hund) på ett ställe:
 
 ## Journal
 
-- **Korta poster med datum**, till exempel "kräktes", "åt dåligt", "veterinärbesök" eller
-  "bytt foder". Poster kan få etiketter, och foton när
-  dokumenten i OneDrive finns.
+- **Poster med datum och typ** (v1.5): veterinärbesök, vaccination, avmaskning, symtom, medicin, mat,
+  skötsel och annat. En ny post kan gälla flera djur, och blir då en post per djur. Foton senare.
+- **Bokade besök** är poster med ett datum framåt, gärna med tid.
+- **Nästa gång** är en påminnelse. Den försvinner med "Klart", eller när en senare post med samma typ
+  och rubrik finns. Två olika vaccin ersätter aldrig varandra.
+- **Kommande** på startsidan visar två veckor framåt, och påminnelser som har passerat.
+- **Försäkringens förnyelse** antas återkomma varje år samma dag.
+- **Kalenderfilen** (`.ics`, `journal.js`) har bara djurets namn och vad det gäller, aldrig
+  anteckningar, eftersom en kalender ofta delas med fler. Samma händelse har alltid samma id.
+- **Inläsningen** ger också journalposter, till exempel ur ett vaccinationsintyg.
+- Journalen är med i pärmen men inte på vaktbladet.
 - **Foderloggen** (v1.1): ett tryck per dag och djur: bara torrfoder, med blötmat, "åt lite eller
   inget" (med varning och ring-knapp) eller avvikelse med kommentar. En post per djur och dag, även
   om båda loggar. Missade dagar står som "inte loggat" och kan fyllas i efteråt.
@@ -178,7 +186,7 @@ hunden. Därför finns det **en instruktion per grupp**, inte en per djur.
 5. **v1.3 "Inte min dator" (byggd):** för lånade datorer (se nedan).
 6. **v1.4 Vaktinstruktioner och pärm (byggd):** ett vaktblad per grupp och hela appen som en pärm, som
    PDF och Word, med en kopia i OneDrive.
-7. **v1.5 Journal och kalender:** journalposter, filter och `.ics`-export.
+7. **v1.5 Journal och kalender (byggd):** journalposter, filter, påminnelser och `.ics`-filer.
 8. **Senare:** läslänk för vakten, dokument och foton i OneDrive, AI-råd.
 
 Datamodellen är förberedd för synk från början: varje post har id, ändringstid och

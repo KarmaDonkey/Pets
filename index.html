@@ -72,7 +72,7 @@
   .bar .btn { flex: 1; }
   label { display: block; font-size: 14.5px; font-weight: 500; margin: 12px 0 4px; }
   input, select, textarea { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--surface); color: var(--ink); font: 16px/1.4 'IBM Plex Sans', -apple-system, system-ui, sans-serif; }
-  input[type=date] { -webkit-appearance: none; appearance: none; }
+  input[type=date], input[type=time] { -webkit-appearance: none; appearance: none; }
   textarea { min-height: 84px; resize: vertical; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .qr { width: 210px; margin: 12px auto; background: #fff; padding: 8px; border-radius: 10px; }
@@ -112,6 +112,8 @@
   .files img { width: 46px; height: 46px; object-fit: cover; border-radius: 8px; }
   .chk { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0; font-size: 16px; }
   .chk > span { min-width: 0; overflow-wrap: anywhere; }
+  fieldset { border: 0; padding: 0; margin: 0; }
+  legend { font-size: 14.5px; font-weight: 500; padding: 0; }
   .pic { margin: 0 0 12px; }
   .pic img { display: block; max-width: 100%; max-height: 300px; border-radius: 10px; }
   .thumb { display: block; max-width: 100%; height: 130px; object-fit: contain; border-radius: 8px; margin-bottom: 6px; }
@@ -134,11 +136,12 @@ import { guest, box, wipe, setGuest } from './guest.js';
 import * as wt from './weight.js';
 import * as imp from './import.js';
 import * as sit from './sitter.js';
+import * as jou from './journal.js';
 import * as photos from './photos.js';
 import { readDocx, pdfImages, makeDocx } from './docx.js';
-import { GROUPS, ANIMAL, ROLES, CONTACT, PLAN, RATION, SITTER, SECTION, HEADINGS } from './fields.js';
+import { GROUPS, ANIMAL, ROLES, CONTACT, PLAN, RATION, SITTER, SECTION, HEADINGS, TYPES, JOURNAL } from './fields.js';
 
-const APP_VERSION = 'v1.4';
+const APP_VERSION = 'v1.5';
 const STORE = 'pets.data.v1';
 const FOLDER = 'Pets', FILE = 'pets.json';
 const BASE = location.origin + location.pathname.replace(/index\.html$/, '');
@@ -371,7 +374,7 @@ function homePage() {
   let html = '<div class="top"><a href="https://karmadonkey.github.io/Familjeappar/">← Familjeappar</a><a href="#settings">Inställningar</a></div><h1>Pets</h1><div id="status"></div>';
   const all = animals();
   if (!all.length) html += '<div class="card"><p>Här samlas allt om familjens djur.</p><p class="soft">Lägg till ett djur, eller logga in för att hämta familjens uppgifter.</p></div>';
-  html += todoHtml(all) + GROUPS.map(sheetNotice).join('') + feedToday(all);
+  html += todoHtml(all) + GROUPS.map(sheetNotice).join('') + soonHtml() + feedToday(all);
   GROUPS.forEach((g) => {
     const mine = animals(g.id);
     if (!mine.length) return;
@@ -379,6 +382,7 @@ function homePage() {
       '<a class="card animal" href="#animal/' + esc(a.id) + '">' + photo(a) + '<span><b>' + esc(a.f.name) + '</b><span class="soft">' +
       esc([a.f.breed, core.age(a.f.birth, today())].filter(Boolean).join(', ') || g.one) + '</span></span></a>').join('');
   });
+  if (all.length) html += '<h2>Journal och kalender</h2><div class="row" style="margin-bottom:10px"><a class="btn" href="#journal">Journal</a><a class="btn" href="#calendar">Kalender</a></div>';
   html += '<h2>Kontakter</h2><a class="btn full" href="#contacts">Veterinär, försäkring och vi (' + contacts().length + ')</a>' +
     '<button class="btn full" data-do="import">Lägg till från papper eller skärmbild</button><button class="btn full" data-do="add-animal">Lägg till ett djur</button>' + (all.length ? '<h2>Utskrift</h2><button class="btn full" data-do="print" data-id="binder">Pärm med allt om djuren</button><p class="soft">Som PDF och Word, att skriva ut eller spara.</p>' : '') + (od.connected() ? '' : GUEST);
   return html;
@@ -389,7 +393,7 @@ function animalPage(id) {
   let html = top('#', 'Pets', '<button class="btn" data-do="edit-animal">Redigera</button>') + '<div id="status"></div><div class="head">' + photo(a, true) + '<h1>' + esc(a.f.name) + '</h1></div>';
   if (a.f.archived === 'y') html += '<p class="soft">Arkiverad. Syns inte på startsidan eller i nödinformationen.</p>';
   else html += todoHtml([a]) + feedToday([a]);
-  html += weightCard(a) + planCard(a);
+  html += weightCard(a) + planCard(a) + journalCard(a);
   ANIMAL.forEach(([title, fields]) => {
     const body = facts(a, fields.filter((f) => f[0] !== 'name'));
     if (body) html += '<section class="card"><h3>' + title + '</h3>' + body + '</section>';
@@ -574,7 +578,7 @@ function settingsPage() {
 function route() { const [page, id] = location.hash.slice(1).split('/'); return { page, id: id ? decodeURIComponent(id) : '' }; }
 function render() {
   let r; try { r = route(); } catch (e) { r = { page: '' }; }
-  const html = guest && !sync.at ? guestPage() : r.page === 'animal' ? animalPage(r.id) : r.page === 'log' ? logPage(r.id) : r.page === 'contacts' ? contactsPage() : r.page === 'emergency' ? emergencyPage(r.id) : r.page === 'sitter' ? sitterPage(r.id) : r.page === 'settings' ? settingsPage() : homePage();
+  const html = guest && !sync.at ? guestPage() : r.page === 'animal' ? animalPage(r.id) : r.page === 'log' ? logPage(r.id) : r.page === 'contacts' ? contactsPage() : r.page === 'emergency' ? emergencyPage(r.id) : r.page === 'journal' ? journalPage(r.id) : r.page === 'calendar' ? calendarPage() : r.page === 'sitter' ? sitterPage(r.id) : r.page === 'settings' ? settingsPage() : homePage();
   $('app').innerHTML = (guest ? guestBar() : '') + html + '<div class="version"><span id="syncLine"></span><br>Pets ' + APP_VERSION + '</div>';
   drawStatus(); drawPhotos();
 }
@@ -593,7 +597,7 @@ function input(rec, [key, label, type = 'text', o = {}], prefix = 'f-', bare = f
   let el;
   if (type === 'area') el = '<textarea id="' + id + '"' + req + '>' + esc(v) + '</textarea>';
   else if (type === 'select') el = '<select id="' + id + '"' + req + '><option value="">' + (o.required ? 'Välj' : 'Vet inte') + '</option>' + o.options.map((x) => '<option value="' + x[0] + '"' + (x[0] === v ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>';
-  else el = '<input id="' + id + '" type="' + (type === 'date' || type === 'tel' ? type : 'text') + '" value="' + esc(v) + '"' + req + (o.numeric ? ' inputmode="numeric"' : type === 'kg' || type === 'num' ? ' inputmode="decimal"' : type === 'url' || type === 'email' ? ' inputmode="' + type + '" autocapitalize="off"' : '') + ' autocomplete="off">';
+  else el = '<input id="' + id + '" type="' + (type === 'date' || type === 'tel' || type === 'time' ? type : 'text') + '" value="' + esc(v) + '"' + req + (o.numeric ? ' inputmode="numeric"' : type === 'kg' || type === 'num' ? ' inputmode="decimal"' : type === 'url' || type === 'email' ? ' inputmode="' + type + '" autocapitalize="off"' : '') + ' autocomplete="off">';
   return (bare ? '' : '<label for="' + id + '">' + label + '</label>') + el + (o.hint && !bare ? '<p class="soft">' + o.hint + '</p>' : '');
 }
 function editSheet(kind, rec) {
@@ -630,7 +634,7 @@ function editSheet(kind, rec) {
   };
   if (rec) {
     $('del').onclick = () => {
-      if (!confirm('Ta bort ' + rec.f.name + ' för hela familjen?' + (animal ? ' Vikter, foderlogg och inlästa papper tas också bort.' : ''))) return;
+      if (!confirm('Ta bort ' + rec.f.name + ' för hela familjen?' + (animal ? ' Vikter, foderlogg, journal och inlästa papper tas också bort.' : ''))) return;
       closeSheet();
       let next = core.remove(doc, id);
       if (animal) doc.records.filter((x) => x.f.animal === id).forEach((x) => { next = core.remove(next, x.id); });
@@ -651,9 +655,9 @@ function editSheet(kind, rec) {
   }
 }
 // A form for records that are numbers and dates. save(values) gets only what was changed, parsed.
-function formSheet({ title, intro = '', groups, rec, save, check, del, all = false }) {
+function formSheet({ title, intro = '', before = '', groups, rec, save, check, del, all = false }) {
   const fields = groups.flatMap((g) => g[1]), raw = (f) => $('f-' + f[0]).value.trim();
-  openSheet('<form novalidate><h2 style="margin-top:0">' + title + '</h2>' + (intro ? '<p class="soft">' + intro + '</p>' : '') +
+  openSheet('<form novalidate><h2 style="margin-top:0">' + title + '</h2>' + (intro ? '<p class="soft">' + intro + '</p>' : '') + before +
     groups.map(([t, fs]) => (t ? '<h2>' + t + '</h2>' : '') + fs.map((f) => input(rec, f)).join('')).join('') + (del ? '<button type="button" class="btn danger full" style="margin-top:20px" id="del">Ta bort</button>' : '') +
     '<p class="err" id="formErr" role="alert"></p><div class="bar"><button type="button" class="btn" id="cancel">Avbryt</button><button class="btn main">Spara</button></div></form>');
   const opened = fields.map(raw), dirty = () => fields.some((f, i) => raw(f) !== opened[i]);
@@ -1028,7 +1032,7 @@ async function readDraft() {
   }
 }
 
-const TYPE = { animal: 'Uppgifter', contact: 'Kontakt', plan: 'Viktplan', ration: 'Fodermängd', weight: 'Vägning hos veterinären', source: 'Papprets text' };
+const TYPE = { animal: 'Uppgifter', contact: 'Kontakt', plan: 'Viktplan', ration: 'Fodermängd', weight: 'Vägning hos veterinären', source: 'Papprets text', journal: 'Journalpost' };
 const TAG = { new: 'Nytt', add: 'Läggs till', change: 'Ersätter' };
 function reviewSheet({ entries, unclear }) {
   const at = entries.map((e) => imp.match(doc, e, draft.here)), sug = [], seen = [];
@@ -1101,6 +1105,70 @@ function sourceSheet(x) {
   openSheet('<div class="pad"><h2 style="margin-top:0">' + esc(x.f.title) + '</h2><p class="soft">Inläst ' + esc(showDate(x.f.date)) + (core.lastChange(x).who ? ' av ' + esc(core.lastChange(x).who) : '') + '</p><p style="white-space:pre-line;overflow-wrap:anywhere">' + esc(x.f.text) + '</p><button type="button" class="btn danger full" id="del">Ta bort</button>' + closeBar);
   sheet.oncancel = null; $('close').onclick = closeSheet;
   $('del').onclick = () => { if (!readOnly && confirm('Ta bort för hela familjen?')) { closeSheet(); change(core.remove(doc, x.id)); } };
+}
+
+// ---------- journal and calendar ----------
+const nameOf = (id) => { const a = find(id, 'animal'); return a ? a.f.name : 'Borttaget djur'; };
+function entryHtml(r, named) {
+  return '<div class="log"><div><span class="soft">' + esc(showDate(r.f.date)) + (r.f.time ? ' kl. ' + esc(r.f.time) : '') + (named ? ' · ' + esc(nameOf(r.f.animal)) : '') + (r.f.date > today() ? ' · <b>Bokat</b>' : '') + '</span><br><b>' + esc(jou.heading(r)) + '</b>' + (r.f.title ? ' <span class="tag">' + esc(jou.typeName(r.f.type)) + '</span>' : '') +
+    (r.f.text ? '<p style="white-space:pre-line;margin:4px 0 0">' + esc(r.f.text) + '</p>' : '') + (r.f.next ? '<p class="soft" style="margin:4px 0 0">Nästa gång: ' + esc(showDate(r.f.next)) + (r.f.done === 'y' ? ' (klart)' : '') + '</p>' : '') + '</div><button class="btn" data-do="edit-journal" data-id="' + esc(r.id) + '" aria-label="Ändra ' + esc(jou.heading(r)) + '">Ändra</button></div>';
+}
+function journalCard(a) {
+  const all = jou.entries(doc, a.id);
+  return '<section class="card"><h3>Journal</h3>' + (all.length ? all.slice(0, 3).map((r) => entryHtml(r)).join('') : '<p class="soft">Veterinärbesök, vaccinationer, symtom och annat.</p>') +
+    '<div class="row" style="margin-top:10px"><button class="btn" data-do="add-journal" data-id="' + esc(a.id) + '">Ny post</button>' + (all.length > 3 ? '<a class="btn" href="#journal/' + esc(a.id) + '">Visa alla (' + all.length + ')</a>' : '') + '</div></section>';
+}
+let typeFilter = '';
+function journalPage(id) {
+  const a = id && find(id, 'animal'), all = jou.entries(doc, a ? a.id : ''), some = typeFilter ? all.filter((r) => r.f.type === typeFilter) : all;
+  const option = (v, text, on) => '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(text) + '</option>';
+  return top(a ? '#animal/' + esc(a.id) : '#', a ? esc(a.f.name) : 'Pets', '<button class="btn" data-do="add-journal" data-id="' + esc(a ? a.id : '') + '">Ny post</button>') + '<h1>Journal</h1><div id="status"></div>' +
+    '<div class="pair" style="margin-bottom:12px"><div><label for="byAnimal">Djur</label><select id="byAnimal">' + option('', 'Alla', !a) + list('animal').sort(byName).map((x) => option(x.id, x.f.name, a && x.id === a.id)).join('') + '</select></div><div><label for="byType">Typ</label><select id="byType">' + option('', 'Alla', !typeFilter) + TYPES.map((t) => option(t[0], t[1], t[0] === typeFilter)).join('') + '</select></div></div>' +
+    (some.length ? '<section class="card">' + some.map((r) => entryHtml(r, !a)).join('') + '</section>' : '<p class="soft">' + (all.length ? 'Inga poster av den typen.' : 'Inga poster än.') + '</p>') + '<button class="btn full" data-do="import">Lägg till från papper eller skärmbild</button>';
+}
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'byType') { typeFilter = e.target.value; render(); $('byType').focus(); }
+  if (e.target.id === 'byAnimal') location.hash = 'journal' + (e.target.value ? '/' + e.target.value : '');
+});
+function journalSheet(rec, start = {}) {
+  const all = animals(); let picked = [];
+  const before = rec ? '<p class="soft">' + esc(nameOf(rec.f.animal)) + '</p>' : start.done ? '<p class="soft">' + esc(nameOf(start.animal)) + '. Påminnelsen försvinner när du sparar.</p>' :
+    '<fieldset><legend>Gäller</legend>' + all.map((a) => '<label class="chk"><input type="checkbox" data-pick="' + esc(a.id) + '"' + (a.id === start.animal || all.length === 1 ? ' checked' : '') + '><span>' + esc(a.f.name) + '</span></label>').join('') + '</fieldset>';
+  formSheet({ title: rec ? 'Ändra journalpost' : 'Ny journalpost', before, groups: JOURNAL, all: !rec, rec: rec || { f: { type: start.type || '', title: start.title || '', date: today() } },
+    check(v) {
+      picked = rec ? [] : start.done ? [start.animal] : [...sheet.querySelectorAll('[data-pick]:checked')].map((x) => x.dataset.pick);
+      return !rec && !picked.length ? 'Välj minst ett djur.' : v.next && v.next <= v.date ? 'Nästa gång måste vara efter datumet.' : rec && !find(rec.id, 'journal') ? 'Någon annan har tagit bort det här under tiden. Det går inte att spara.' : '';
+    },
+    save(v) {
+      let next = doc;
+      if (rec) next = core.setFields(next, rec.id, 'journal', Object.assign({}, v, 'next' in v ? { done: '' } : {}), who());
+      picked.forEach((a) => { next = core.setFields(next, core.newId(), 'journal', Object.assign({ animal: a }, v), who()); });
+      if (start.done && find(start.done, 'journal')) next = core.setFields(next, start.done, 'journal', { done: 'y' }, who());
+      change(next);
+    },
+    del: rec && (() => change(core.remove(doc, rec.id))) });
+}
+const eventKey = (e) => e.kind + '-' + e.id;
+function eventHtml(e) {
+  const late = e.date < today();
+  return '<div class="log" style="flex-wrap:wrap"><div style="flex:1 1 180px"><b>' + esc(e.title) + '</b><br><span class="soft">' + esc(showDate(e.date)) + (e.time ? ' kl. ' + esc(e.time) : '') + '</span>' + (late ? ' <span class="tag change">Har passerat</span>' : e.date === today() ? ' <span class="tag">I dag</span>' : '') + '</div><div class="row">' +
+    (e.kind === 'next' ? '<button class="btn" data-do="add-done" data-id="' + esc(e.id) + '" aria-label="Klart: ' + esc(e.title) + '">Klart</button>' : '') + (late ? '<button class="btn" data-do="edit-journal" data-id="' + esc(e.id) + '">Ändra</button>' : '<button class="btn" data-do="ics" data-id="' + esc(eventKey(e)) + '" aria-label="Lägg i kalendern: ' + esc(e.title) + '">I kalendern</button>') + '</div></div>';
+}
+function soonHtml() { const all = jou.soon(doc, today()); return all.length ? '<section class="card notice"><h3>Kommande</h3>' + all.map(eventHtml).join('') + '</section>' : ''; }
+function calendarPage() {
+  const all = jou.events(doc, today()), ahead = all.filter((e) => e.date >= today());
+  return top('#', 'Pets', '<button class="btn" data-do="add-journal">Ny post</button>') + '<h1>Kalender</h1><div id="status"></div>' + (all.length ? '<section class="card">' + all.map(eventHtml).join('') + '</section>' : '<p class="soft">Inget är inlagt. Här visas bokade besök, nästa vaccination och annat från journalen, återbesök och när försäkringen förnyas.</p>') +
+    (ahead.length > 1 ? '<button class="btn main full" data-do="ics" data-id="all">Lägg alla i kalendern</button>' : '') + (all.length ? '<p class="soft">Kalendern i telefonen ändras inte av sig själv. Ändrar du ett datum i Pets behöver du lägga in det igen.</p>' : '');
+}
+function calendarSheet(key) {
+  const picked = jou.events(doc, today()).filter((e) => e.date >= today() && (key === 'all' || eventKey(e) === key)); if (!picked.length) return;
+  const file = new File([jou.ics(picked)], key === 'all' ? 'Djurens datum.ics' : 'Djuren ' + picked[0].date + '.ics', { type: 'text/calendar' }), url = URL.createObjectURL(file), can = !!navigator.canShare && navigator.canShare({ files: [file] });
+  // An iPhone shows the event at once if the file is opened, but only saves it if it is downloaded.
+  const apple = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+  plainSheet('<h2 style="margin-top:0">Lägg i kalendern</h2><p>' + (picked.length === 1 ? esc(picked[0].title) + ', ' + esc(showDate(picked[0].date)) + (picked[0].time ? ' kl. ' + esc(picked[0].time) : '') : picked.length + ' datum') + '. Kalendern påminner ' + (picked.length === 1 && picked[0].time ? 'en dag och två timmar före' : picked.some((e) => e.time) ? 'i förväg' : 'en vecka och en dag före') + '.</p>' +
+    '<a class="btn main full" href="' + url + '"' + (apple ? '' : ' download="' + esc(file.name) + '"') + '>Öppna i kalendern</a>' + (can ? '<button class="btn full" id="icsShare">Dela filen</button>' : '') + '<p class="soft">' + (apple ? 'Händer inget? Välj Dela filen och spara den i Filer, och öppna den därifrån.' : 'Öppna filen när den är hämtad, så frågar kalendern om den ska läggas till.') + (guest ? ' Ta bort filen från datorn efteråt.' : '') + '</p>');
+  sheetStop = () => setTimeout(() => URL.revokeObjectURL(url), 60000);
+  if ($('icsShare')) $('icsShare').onclick = () => navigator.share({ files: [file] }).catch(() => {});
 }
 
 // ---------- the sitter's instructions ----------
@@ -1320,6 +1388,10 @@ document.addEventListener('click', (e) => {
   else if (act === 'scale') scaleSheet(b.dataset.id);
   else if (act === 'import') { draft = blankDraft({ here: route().page === 'animal' ? route().id : '' }); importSheet(); }
   else if (act === 'import-sitter') { draft = blankDraft({ sitter: b.dataset.id }); importSheet(); }
+  else if (act === 'add-journal') journalSheet(null, { animal: b.dataset.id || '' });
+  else if (act === 'edit-journal') { const x = find(b.dataset.id, 'journal'); if (x) journalSheet(x); }
+  else if (act === 'add-done') { const x = find(b.dataset.id, 'journal'); if (x) journalSheet(null, { animal: x.f.animal, type: x.f.type, title: x.f.title || '', done: x.id }); }
+  else if (act === 'ics') calendarSheet(b.dataset.id);
   else if (act === 'print') printSheet(b.dataset.id);
   else if (act === 'edit-sitter') formSheet({ title: 'Resan och vård', groups: SITTER, rec: { f: sit.sitterOf(doc, b.dataset.id) }, check: (v) => (v.from && v.to && v.to < v.from ? 'Slutdatumet är före startdatumet.' : ''), save: (v) => change(core.setFields(doc, 'sitter-' + b.dataset.id, 'sitter', v, who())) });
   else if (act === 'add-section') sectionSheet(b.dataset.id);

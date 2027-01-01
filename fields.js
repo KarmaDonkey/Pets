@@ -61,3 +61,8 @@ export const SITTER = [['Resan', [
 export const SECTION = [['title', 'Rubrik', 'text', { required: true }], ['text', 'Text', 'area'],
   ['secret', 'Innehåller kod eller nyckelinformation', 'select', YES_NO]];
 export const HEADINGS = ['Rutin', 'Mat', 'Vatten', 'Kattlåda', 'Promenader', 'Medicin', 'Adress', 'Vägbeskrivning', 'Nycklar och koder', 'Sopor', 'Städning', 'Vad som är normalt', 'När du ska ringa oss'];
+export const TYPES = [['vet', 'Veterinärbesök'], ['vaccine', 'Vaccination'], ['deworm', 'Avmaskning'], ['symptom', 'Symtom'], ['medicine', 'Medicin'], ['food', 'Mat'], ['care', 'Skötsel'], ['other', 'Annat']];
+export const JOURNAL = [['', [
+  ['type', 'Typ', 'select', { options: TYPES, required: true }], ['title', 'Rubrik', 'text', { hint: 'Till exempel vilket vaccin. Kan vara tom.' }],
+  ['date', 'Datum', 'date', { required: true, hint: 'Ett bokat besök kan ha ett datum framåt i tiden.' }], ['time', 'Tid', 'time'], ['text', 'Anteckning', 'area'],
+  ['next', 'Nästa gång', 'date', { hint: 'Till exempel nästa vaccination. Pets påminner två veckor före.' }]]]];
