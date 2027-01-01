@@ -8,8 +8,9 @@ inbjudningskoden).
 
 ## Status (2027-01-01)
 
-**v1.0 är live**, och inloggning och delning fungerar på riktiga telefoner. **v1.1 är byggd**
-(vikt, viktplan, foderlogg). Nästa steg är v1.2 (lägg till från papper eller skärmbild).
+**v1.1 är live** (djurkort, kontakter, OneDrive, vikt, viktplan, foderlogg). **v1.2 är byggd** (lägg
+till från papper eller skärmbild). Läsningen är provad med påhittade svar, men inte mot riktiga
+Claude. Nästa steg är v1.3 (vaktinstruktioner och pärm).
 **Bygg inget nytt steg förrän användaren har sagt ja**, och fråga innan du publicerar till `main`.
 
 Repot är publikt. Djurens journal, ordinationer, försäkringsnummer, chipnummer, telefonnummer och
@@ -17,15 +18,21 @@ familjens restider skrivs aldrig här, bara i appen.
 
 ## Filer
 
-- `index.html`: gränssnittet. Fälten på djurkortet och kontakterna står i `ANIMAL` och `CONTACT`.
+- `index.html`: gränssnittet.
+- `fields.js`: fälten på djurkort, kontakter, viktplan och fodermängd. Formulären och inläsningen
+  använder samma lista. Byt aldrig namn på en nyckel, den står i datafilen.
 - `core.js`: datamodell, sammanslagning och inbjudningslänkar, utan DOM och nät. Varje fält har
   en egen stämpel `[tid, vem]`. Fält och posttyper som versionen inte känner till bevaras.
 - `weight.js`: vägningar, takt, fodermängder, foderlogg och vad som ska påminnas om, utan DOM och
   nät. Posttyperna beskrivs överst i filen.
+- `import.js`: vad Claude ska leta efter, kontroll av svaret, vilket djur det gäller och jämförelse
+  med det som finns. Utan DOM och nät.
+- `ai.js`, `vendor/anthropic-sdk`: anropet till Claude, från Abroad.
 - `onedrive.js`: inloggning och OneDrive, från Abroad men med den gemensamma inloggningssidan.
 - `qr.js`, `vendor/jsQR`: QR-kod, ritare och läsare, från Abroad.
 - `sw.js`: nätet först, sparad kopia offline eller om nätet dröjer mer än 3 sekunder.
-- `tests/`: `npm test` (Node 22). Kör dem vid varje ändring av `core.js` eller `weight.js`.
+- `tests/`: `npm test` (Node 22). Kör dem vid varje ändring av `core.js`, `weight.js`,
+  `fields.js` eller `import.js`.
 - Höj `APP_VERSION` i `index.html` och `CACHE_NAME` i `sw.js` vid varje ändring.
 - Data: `pets.json` i `FamilyApps/Pets`, kopia i `localStorage` (`pets.data.v1`). En fil som inte
   går att läsa, eller kommer från en nyare version, skrivs aldrig över.
@@ -49,7 +56,7 @@ Samla allt om familjens djur (tre katter och en hund) på ett ställe:
 - **Ingen fristående app:** Pets öppnas från en bricka i Familjeappar (terrakotta, 🐾) och får
   ingen egen hemskärmsikon och inget eget manifest. Brickan publiceras samtidigt som v1.0.
   På sikt kanske ingen av familjeapparna ska vara fristående; det är inte beslutat.
-- **Ingen export eller import av säkerhetskopia.** Datan ligger i OneDrive, som därför är med
+- **Ingen export eller import av säkerhetskopia.** (En läsbar pärm som PDF är något annat, se nedan.) Datan ligger i OneDrive, som därför är med
   redan i v1.0. Det är ett medvetet undantag från `familjeappar.md`. Inget riktigt fylls i innan
   synken fungerar.
 - **Gränssnitt på svenska**, så att en svensk djurvakt förstår allt.
@@ -152,8 +159,9 @@ hunden. Därför finns det **en instruktion per grupp**, inte en per djur.
    Hunden), synk i `FamilyApps/Pets`, inbjudningslänk och QR-kod till dottern, service worker,
    "← Familjeappar" och brickan i Familjeappar.
 3. **v1.1 Vikt och foder (byggd):** vägning, viktplan, graf, takt och foderlogg.
-4. **v1.2 Lägg till från papper eller skärmbild** (se nedan).
-5. **v1.3 Vaktinstruktioner:** en gemensam del och avsnitt per djur, och ett vaktblad per grupp.
+4. **v1.2 Lägg till från papper eller skärmbild (byggd)** (se nedan).
+5. **v1.3 Vaktinstruktioner och pärm:** en gemensam del och avsnitt per djur, ett vaktblad per grupp,
+   och hela appen som en utskrivbar pärm (se nedan).
    Klart i början av februari 2027.
 6. **v1.4 Journal och kalender:** journalposter, filter och `.ics`-export.
 7. **Senare:** läslänk för vakten, dokument och foton i OneDrive, AI-råd.
@@ -161,21 +169,32 @@ hunden. Därför finns det **en instruktion per grupp**, inte en per djur.
 Datamodellen är förberedd för synk från början: varje post har id, ändringstid och
 raderingsstämpel. Synk, vikt och takt får automatiska tester.
 
-## Lägg till från papper eller skärmbild (v1.2, planerad)
+## Lägg till från papper eller skärmbild (v1.2)
 
 - **Källor:** veterinären, Jordbruksverket, försäkringsbolaget och annat om djuren.
-- **Inmatning:** inklistrad text eller skärmbild, bilder från Foton, kameran eller PDF. Flera bilder
-  åt gången.
-- **Claude sorterar** uppgifterna med nyckeln i `familjeappar.json`, som i Abroad (`ai.js`). Ingen ny
-  nyckel. Nyckeln delas inte med dottern om användaren inte väljer det.
-- **Alltid granskning:** appen visar vad som är nytt och vad som ändras, och inget sparas förrän
-  användaren har godkänt. Det som saknas i underlaget lämnas tomt. Krockar visas, inget skrivs över
-  i tysthet.
-- **Rätt djur** hittas på chipnummer och namn. Vid osäkerhet frågar appen.
-- **Personuppgifter** om ägaren (namn, adress, personnummer) sparas inte. Appen säger att hela
-  bilden skickas till Claude.
-- **Den avlästa texten** sparas på djuret, utan personuppgifter. Bilden sparas inte förrän dokument i
-  OneDrive finns.
+- **Inmatning:** inklistrad text eller skärmbild, bilder från Foton, kameran eller PDF, högst 12
+  bilder och filer åt gången. Mycket höga skärmbilder delas i bitar.
+- **Claude sorterar** med nyckeln i `familjeappar.json`, som i Abroad. En kopia ligger på telefonen
+  (`pets.claudeKey`) och tas bort när man kopplar från OneDrive. Nyckeln ligger aldrig i `pets.json`.
+  Dottern behöver lägga in en nyckel på sin egen telefon för att kunna läsa in.
+- **Alltid granskning:** allt kan rättas innan det sparas. Nytt är förvalt. Det som ersätter något
+  visas med det gamla värdet och är **inte** förvalt. Allergier, medicin och anteckningar läggs till
+  efter det som står där. Det som saknas eller är osäkert lämnas tomt och nämns.
+- **Rätt djur** hittas i appen på chipnummer, sedan namn. Djurens namn skickas inte till Claude. Vid
+  osäkerhet väljer användaren.
+- **Kontakter** hittas på telefonnummer eller namn, så att samma klinik inte läggs in två gånger.
+- **Personuppgifter** om ägaren ska inte komma med i svaret, och personnummer i löpande text tas bort
+  av appen. Hela bilden skickas till Claude, och det står i rutan innan man läser in.
+- **Papprets text** sparas på djuret (posttyp `source`) och kan tas bort. Bilden sparas inte.
+
+## Pärm (önskemål 2027-01-01, planerad till v1.3)
+
+- **En läsbar PDF med hela appen:** djurkort med foto, kontakter, försäkring, ordinationer, vikt och
+  viktplan, inlästa papper och vaktinstruktioner. Senare även journalen.
+- **Två syften:** att skriva ut och ha med på resan utan att vara beroende av telefonen, och att ha
+  allt kvar om appen slutar användas. Uppgifterna ska inte vara inlåsta.
+- Samma utskriftslayout som vaktbladet. Det är inte en säkerhetskopia och går inte att läsa in igen.
+- Att avgöra: om några delar ska gå att välja bort, och om PDF:en också ska sparas i OneDrive.
 
 ## Gemensam inloggningssida (testad och i bruk, 2027-01-01)
 

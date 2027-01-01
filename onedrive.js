@@ -12,6 +12,8 @@ const AUTHORITY = 'https://login.microsoftonline.com/consumers';
 const SCOPES = 'Files.ReadWrite.All offline_access User.Read';
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const APPS_FOLDER = 'FamilyApps';
+// In the signed-in person's own app folder: what all the family apps use, such as the Claude key. Never shared.
+const FAMILY_PATH = '/me/drive/special/approot:/familjeappar.json:';
 
 function fail(code, status) { return Object.assign(new Error(code), { code, status }); }
 
@@ -152,17 +154,34 @@ export function createOneDrive({ clientId, storeKey, redirectUri, app, accountHi
       await graph(itemPath(ref)); // the folder itself is gone or closed: not the same as "no file yet"
       return { data: null, etag: null };
     }
-    const m = await meta.json(), url = m['@microsoft.graph.downloadUrl'];
-    const res = url ? await fetch(url, { cache: 'no-store' }) : await graph(itemPath(ref, file) + '/content');
+    return content(await meta.json(), itemPath(ref, file));
+  }
+  async function content(m, path) {
+    const url = m['@microsoft.graph.downloadUrl'];
+    const res = url ? await fetch(url, { cache: 'no-store' }) : await graph(path + '/content');
     if (!res.ok) throw fail('graph', res.status);
     try { return { data: await res.json(), etag: m.eTag }; } catch (e) { throw fail('bad_file'); }
   }
   // false when someone else saved in the meantime. Without an etag the file is new and must not exist.
-  async function writeJson(ref, file, data, etag) {
+  const writeJson = (ref, file, data, etag) => put(itemPath(ref, file), data, etag);
+  async function put(path, data, etag) {
     const o = json('PUT', data, [409, 412]);
     Object.assign(o.headers, etag ? { 'If-Match': etag } : { 'If-None-Match': '*' });
-    const res = await graph(itemPath(ref, file) + '/content' + (etag ? '' : '?@microsoft.graph.conflictBehavior=fail'), o);
+    const res = await graph(path + '/content' + (etag ? '' : '?@microsoft.graph.conflictBehavior=fail'), o);
     return res.ok;
+  }
+
+  async function readFamily() {
+    const meta = await graph(FAMILY_PATH, { allow: [404] });
+    return meta.status === 404 ? { data: null, etag: null } : content(await meta.json(), FAMILY_PATH);
+  }
+  // Other apps save here too, so their part is kept and a change in between is read again.
+  async function updateFamily(change) {
+    for (let i = 0; i < 3; i++) {
+      const { data, etag } = await readFamily();
+      if (await put(FAMILY_PATH, Object.assign(change(data || {}), { updatedAt: Date.now() }), etag)) return;
+    }
+    throw fail('conflict');
   }
 
   async function invite(ref, email, message) {
@@ -178,5 +197,5 @@ export function createOneDrive({ clientId, storeKey, redirectUri, app, accountHi
   function disconnect() { Object.assign(cfg, blank, { signedOut: true }); accessToken = null; saveCfg(); }
 
   return { cfg, saveCfg, connected: () => !!cfg.refreshToken, startLogin, handleRedirect, maybeSilentSignIn,
-    findFolder, createFolder, openFolder, readJson, writeJson, invite, people, disconnect };
+    findFolder, createFolder, openFolder, readJson, writeJson, readFamily, updateFamily, invite, people, disconnect };
 }
