@@ -113,6 +113,8 @@
   .wait { width: 34px; height: 34px; margin: 20px auto; border: 4px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; animation: turn 1s linear infinite; }
   @keyframes turn { to { transform: rotate(1turn); } }
   @media (prefers-reduced-motion: reduce) { .wait { animation-duration: 6s; } }
+  .guest { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 -18px 8px; padding: 10px 18px; background: var(--ink); color: var(--bg); font-size: 15px; }
+  .guest .btn { flex: none; min-height: 44px; background: var(--bg); color: var(--ink); border-color: var(--bg); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 </style>
 </head>
@@ -123,11 +125,12 @@
 <script type="module">
 import * as core from './core.js';
 import { createOneDrive } from './onedrive.js';
+import { guest, box, wipe, setGuest } from './guest.js';
 import * as wt from './weight.js';
 import * as imp from './import.js';
 import { GROUPS, ANIMAL, ROLES, CONTACT, PLAN, RATION } from './fields.js';
 
-const APP_VERSION = 'v1.2';
+const APP_VERSION = 'v1.3';
 const STORE = 'pets.data.v1';
 const FOLDER = 'Pets', FILE = 'pets.json';
 const BASE = location.origin + location.pathname.replace(/index\.html$/, '');
@@ -142,7 +145,7 @@ const sheet = $('sheet');
 let doc = core.emptyDoc(), storeError = '', readOnly = false;
 (function load() {
   let raw = null;
-  try { raw = localStorage.getItem(STORE); } catch (e) { storeError = 'Telefonen låter inte Pets spara något.'; }
+  try { raw = box.getItem(STORE); } catch (e) { storeError = 'Telefonen låter inte Pets spara något.'; }
   if (!raw) return;
   try { doc = core.checkDoc(JSON.parse(raw)); } catch (e) {
     // Never write over something this version cannot read.
@@ -151,10 +154,11 @@ let doc = core.emptyDoc(), storeError = '', readOnly = false;
 })();
 function store() {
   if (readOnly) return;
-  try { localStorage.setItem(STORE, JSON.stringify(doc)); storeError = ''; }
+  try { box.setItem(STORE, JSON.stringify(doc)); storeError = ''; }
   catch (e) { storeError = 'Telefonens lagring är full. Ändringen finns kvar bara tills appen stängs, om den inte hinner sparas i OneDrive.'; }
 }
-function change(next) { if (next === doc) return; doc = next; store(); render(); syncSoon(); }
+let unsaved = false; // something here has not reached OneDrive
+function change(next) { if (next === doc) return; doc = next; unsaved = true; store(); render(); syncSoon(); }
 const list = (kind) => doc.records.filter((r) => r.kind === kind);
 const find = (id, kind) => doc.records.find((r) => r.id === id && r.kind === kind);
 const byName = (a, b) => String(a.f.name || '').localeCompare(String(b.f.name || ''), 'sv');
@@ -166,11 +170,12 @@ const roleName = (c) => (ROLES[roleIndex(c)] || ['', 'Annan'])[1];
 
 // ---------- OneDrive ----------
 const od = createOneDrive({
-  clientId: CLIENT_ID, storeKey: 'pets.onedrive.v1', app: 'pets',
+  clientId: CLIENT_ID, storeKey: 'pets.onedrive.v1', app: 'pets', store: box,
   redirectUri: location.origin + '/Familjeappar/auth.html',
   // Opened from Familjeappar, the apps share storage: the account used in
   // Abroad or Ledger is suggested. Only the address is read, no sign-in.
   accountHint() {
+    if (guest) return '';
     for (const [key, field] of [['abroad.onedrive.v1', 'account'], ['ledger.onedrive.v1', 'accountLabel']]) {
       try { const v = (JSON.parse(localStorage.getItem(key)) || {})[field]; if (/^\S+@\S+$/.test(v)) return v; } catch (e) { /* ignore */ }
     }
@@ -181,21 +186,22 @@ const sync = { state: '', text: '', at: 0, running: null, again: false, timer: 0
 const who = () => (od.cfg.displayName || '').trim().split(/\s+/)[0] || '';
 // Making a new folder is only for the one who sets Pets up. Where a shared one
 // has been used, or a link is waiting, it would split the family in two.
-const mayCreate = () => !od.cfg.hadShared && !od.cfg.pending && !od.cfg.folder;
+const mayCreate = () => !guest && !od.cfg.hadShared && !od.cfg.pending && !od.cfg.folder;
 
-function syncSoon() { clearTimeout(sync.timer); if (od.connected()) sync.timer = setTimeout(syncNow, 1200); }
+function syncSoon() { clearTimeout(sync.timer); if (od.connected()) sync.timer = setTimeout(syncNow, guest ? 200 : 1200); }
 function syncNow() {
   if (!od.connected() || readOnly) return Promise.resolve();
   if (sync.running) { sync.again = true; return sync.running; }
   if (navigator.onLine === false) { sync.state = 'offline'; drawStatus(); return Promise.resolve(); }
   sync.state = 'busy'; drawStatus();
   sync.running = (async () => {
+    const first = !sync.at;
     try {
-      if (await openTheFolder()) { await syncFile(); sync.state = 'ok'; sync.at = Date.now(); } else sync.state = 'nofolder';
+      if (await openTheFolder()) { await syncFile(); sync.state = 'ok'; sync.at = Date.now(); rememberFolder(); } else sync.state = 'nofolder';
       sync.text = '';
     } catch (e) { syncError(e); }
     sync.running = null;
-    drawStatus();
+    if (guest && first && sync.at) render(); else drawStatus();
     if (sync.again) { sync.again = false; syncSoon(); }
   })();
   return sync.running;
@@ -208,9 +214,19 @@ async function openTheFolder() {
     // A link to another app's folder must not get a pets.json in it.
     if (ref.name !== FOLDER) throw Object.assign(new Error(), { code: 'wrong_folder' });
     c.folder = ref; c.pending = null; if (ref.mode === 'shared') c.hadShared = true;
-  } else if (!c.hadShared) c.folder = await od.findFolder(FOLDER);
+  } else if (!c.hadShared) {
+    // A new device: has this person joined someone else's folder before?
+    const { data } = await od.readFamily().catch((e) => { if (e.code === 'bad_file') return {}; throw e; }), ref = data && data.petsFolder;
+    if (ref && ref.driveId && ref.id) { c.hadShared = true; c.folder = await od.openFolder(ref); c.savedRef = ref.id; } else c.folder = await od.findFolder(FOLDER);
+  }
   od.saveCfg();
   return !!c.folder;
+}
+// Where the shared folder is, in the person's own OneDrive, so that a borrowed computer finds it after sign-in.
+function rememberFolder() {
+  const c = od.cfg, f = c.folder;
+  if (!f || f.mode !== 'shared' || c.savedRef === f.id) return;
+  od.updateFamily((x) => Object.assign({}, x, { petsFolder: { driveId: f.driveId, id: f.id } })).then(() => { c.savedRef = f.id; od.saveCfg(); }).catch(() => {});
 }
 async function syncFile() {
   for (let i = 0; i < 4; i++) {
@@ -218,11 +234,12 @@ async function syncFile() {
     const remote = etag ? core.checkDoc(data) : null;
     const merged = remote ? core.merge(doc, remote) : doc;
     if (!core.sameDoc(merged, doc)) { doc = merged; store(); render(); }
-    if (remote && core.sameDoc(merged, remote)) return;
-    if (await od.writeJson(od.cfg.folder, FILE, merged, etag)) return;
+    const sent = doc;
+    if ((remote && core.sameDoc(merged, remote)) || await od.writeJson(od.cfg.folder, FILE, merged, etag)) { unsaved = doc !== sent; return; }
   }
   throw Object.assign(new Error(), { code: 'conflict' });
 }
+const KEPT = guest ? 'Ändringar som inte är sparade försvinner om du stänger fliken.' : 'Ändringarna finns kvar på telefonen';
 function syncError(e) {
   const c = od.cfg;
   sync.state = 'error';
@@ -235,8 +252,8 @@ function syncError(e) {
   else if (c.folder && (e.status === 403 || e.status === 404)) {
     // My own folder is found again by name. A shared one is never forgotten: without its id it could not be found.
     if (c.folder.mode === 'own') { c.folder = null; od.saveCfg(); sync.text = 'Pets-mappen hittades inte i OneDrive. Tryck Synka för att leta igen.'; }
-    else sync.text = 'Den delade mappen går inte att öppna just nu. Ändringarna finns kvar på telefonen.';
-  } else sync.text = 'Kunde inte nå OneDrive. Ändringarna finns kvar på telefonen och sparas senare.';
+    else sync.text = 'Den delade mappen går inte att öppna just nu. ' + KEPT + (guest ? '' : '.');
+  } else sync.text = 'Kunde inte nå OneDrive. ' + KEPT + (guest ? '' : ' och sparas senare.');
   if (e.code === 'conflict') sync.again = true;
 }
 function useLink(text) {
@@ -289,7 +306,7 @@ function statusHtml() {
     btn = '<button class="btn" data-do="login">Logga in</button>';
   } else if (sync.state === 'nofolder') { text = 'Inloggad, men Pets har ingen mapp i OneDrive än.'; btn = '<button class="btn" data-do="setup">Välj</button>'; }
   else if (sync.state === 'error') { text = sync.text; btn = '<button class="btn" data-do="sync">Synka</button>'; }
-  else if (sync.state === 'offline') text = 'Ingen uppkoppling. Ändringar sparas på telefonen så länge.';
+  else if (sync.state === 'offline') text = 'Ingen uppkoppling. ' + (guest ? KEPT : 'Ändringar sparas på telefonen så länge.');
   if (!text && sync.text) text = sync.text;
   return text ? '<div class="status" role="status"><span>' + esc(text) + '</span>' + btn + '</div>' : '';
 }
@@ -302,6 +319,43 @@ function drawStatus() {
   const s = $('status'), l = $('syncLine');
   if (s) s.innerHTML = statusHtml();
   if (l) l.textContent = syncLine();
+}
+
+// ---------- "Inte min dator" ----------
+const GUEST = '<button class="btn full" data-do="guest-on">Inte min dator</button><p class="soft">För en lånad eller allmän dator. Inget sparas i webbläsaren.</p>';
+const LEAVE = '<button class="btn full" data-do="guest-off">Det här är min egen enhet</button>';
+function guestPage() {
+  if (od.connected()) return '<div class="top"></div><h1>Pets</h1><div id="status"></div><p class="soft">' + (sync.state === 'busy' ? 'Hämtar uppgifterna från OneDrive …' : '') + '</p>';
+  return '<div class="top"><a href="https://karmadonkey.github.io/Familjeappar/">← Familjeappar</a></div><h1>Inte min dator</h1>' +
+    (sync.text || od.cfg.signInExpired ? '<div class="status" role="status"><span>' + esc(sync.text || 'Inloggningen har gått ut. Logga in igen.') + '</span></div>' : '') +
+    '<p>Pets sparar ingenting i den här webbläsaren. Allt läses från OneDrive och försvinner härifrån när du loggar ut eller stänger fliken.</p><div class="card"><h3>Innan du loggar in</h3><ol style="margin:0"><li>Använd helst ett privat fönster (inkognito).</li><li>Svara <b>Nej</b> om Microsoft frågar om du vill förbli inloggad.</li><li>Låt inte webbläsaren spara lösenordet.</li></ol></div>' +
+    '<button class="btn main full" data-do="login">Logga in</button>' + LEAVE;
+}
+const guestBar = () => (od.connected() ? '<div class="guest"><span><b>Inte min dator.</b> Inget sparas här.</span><button class="btn" data-do="guest-out">Logga ut</button></div>' : '');
+async function guestOn() {
+  if (od.connected() && unsaved) await syncNow();
+  const here = doc.records.length || od.connected() || readOnly;
+  if (here && !confirm('Pets har redan uppgifter på den här enheten. De tas bort härifrån, och du loggas ut ur Pets.' + (od.connected() && !unsaved && sync.at ? ' Allt finns kvar i OneDrive.' : ' Det som inte har hunnit sparas i OneDrive försvinner helt.') + ' Använd inte det här på din egen telefon. Fortsätta?')) return;
+  clearTimeout(sync.timer);
+  if (sync.running) await sync.running;
+  await setGuest(true); location.reload();
+}
+// Nothing may be left in the page itself either: the browser can bring it back with the Back button.
+function forget() { clearTimeout(sync.timer); od.disconnect(); doc = core.emptyDoc(); draft = { text: '', files: [], here: '' }; unsaved = false; if (sheet.open) closeSheet(); sheet.innerHTML = ''; $('app').innerHTML = ''; }
+async function guestOut() {
+  if (sync.running) await sync.running;
+  if (unsaved) await syncNow();
+  if (unsaved && !confirm('Den senaste ändringen är inte sparad i OneDrive. Logga ut ändå?')) return;
+  forget();
+  $('app').innerHTML = '<h1>Loggar ut …</h1><p>Vänta tills Microsoft visar att du är utloggad. Stäng sedan fönstret.</p>';
+  // The choice itself stays until the tab is closed, so that going back to Pets does not start saving things.
+  await wipe();
+  location.replace(od.logoutUrl);
+}
+if (guest) {
+  window.addEventListener('beforeunload', (e) => { if (unsaved) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('pagehide', forget);
+  window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 }
 
 function homePage() {
@@ -317,7 +371,7 @@ function homePage() {
       esc([a.f.breed, core.age(a.f.birth, today())].filter(Boolean).join(', ') || g.one) + '</span></span></a>').join('');
   });
   html += '<h2>Kontakter</h2><a class="btn full" href="#contacts">Veterinär, försäkring och vi (' + contacts().length + ')</a>' +
-    '<button class="btn full" data-do="import">Lägg till från papper eller skärmbild</button><button class="btn full" data-do="add-animal">Lägg till ett djur</button>';
+    '<button class="btn full" data-do="import">Lägg till från papper eller skärmbild</button><button class="btn full" data-do="add-animal">Lägg till ett djur</button>' + (od.connected() ? '' : GUEST);
   return html;
 }
 function animalPage(id) {
@@ -494,16 +548,16 @@ function emergencyPage(gid) {
 function settingsPage() {
   const c = od.cfg, archived = list('animal').filter((a) => a.f.archived === 'y').sort(byName);
   let html = top('#', 'Pets') + '<h1>Inställningar</h1><div id="status"></div><h2>OneDrive</h2>';
-  if (!od.connected()) html += '<p>Logga in med ditt Microsoft-konto, så delas djurens uppgifter med familjen.</p><button class="btn main full" data-do="login">Logga in</button><button class="btn full" data-do="join">Jag har en inbjudan</button>';
+  if (!od.connected()) html += '<p>Logga in med ditt Microsoft-konto, så delas djurens uppgifter med familjen.</p><button class="btn main full" data-do="login">Logga in</button><button class="btn full" data-do="join">Jag har en inbjudan</button>' + GUEST;
   else {
     html += '<p>Inloggad som ' + esc(c.account) + '.</p>';
     if (!c.folder) html += '<button class="btn main full" data-do="setup">Gå med eller sätt upp Pets</button>';
     else html += '<p class="soft">' + (c.folder.mode === 'own' ? 'Uppgifterna ligger i ditt OneDrive, i FamilyApps/Pets.' : 'Uppgifterna ligger i mappen som ' + esc(c.folder.owner || 'familjen') + ' delar med dig.') + '</p>' +
       '<button class="btn full" data-do="sync">Synka nu</button><button class="btn main full" data-do="share">' + (c.folder.mode === 'own' ? 'Bjud in någon' : 'Visa länken till mappen') + '</button>';
-    html += '<button class="btn full" data-do="disconnect">Koppla från OneDrive</button>';
+    html += guest ? '<button class="btn full" data-do="guest-out">Logga ut</button>' : '<button class="btn full" data-do="disconnect">Koppla från OneDrive</button>';
   }
   html += '<h2>Vågar</h2><div class="card">' + wt.SCALES.filter((x) => x.id !== 'vet').map((x) => '<div class="log"><div><b>' + x.name + '</b><br><span class="soft">Visar steg om ' + wt.scaleStep(doc, x.id) + ' g</span></div><button class="btn" data-do="scale" data-id="' + x.id + '">Ändra</button></div>').join('') + '</div>';
-  html += '<h2>Claude</h2><p class="soft">Används bara när du läser in ett papper eller en skärmbild. Nyckeln delas inte med familjen.</p><p>' + (ownKey() ? 'Nyckeln finns på telefonen.' : od.connected() ? 'Nyckeln från de andra familjeapparna hämtas när den behövs.' : 'Ingen nyckel på telefonen.') + '</p><button class="btn full" data-do="key">' + (ownKey() ? 'Byt nyckel' : 'Lägg in en nyckel') + '</button>';
+  if (!guest) html += '<h2>Claude</h2><p class="soft">Används bara när du läser in ett papper eller en skärmbild. Nyckeln delas inte med familjen.</p><p>' + (ownKey() ? 'Nyckeln finns på telefonen.' : od.connected() ? 'Nyckeln från de andra familjeapparna hämtas när den behövs.' : 'Ingen nyckel på telefonen.') + '</p><button class="btn full" data-do="key">' + (ownKey() ? 'Byt nyckel' : 'Lägg in en nyckel') + '</button>';
   if (archived.length) html += '<h2>Arkiverade djur</h2>' + archived.map((a) => '<a class="card animal" href="#animal/' + esc(a.id) + '">' + photo(a) + '<b>' + esc(a.f.name) + '</b></a>').join('');
   return html;
 }
@@ -511,8 +565,8 @@ function settingsPage() {
 function route() { const [page, id] = location.hash.slice(1).split('/'); return { page, id: id ? decodeURIComponent(id) : '' }; }
 function render() {
   let r; try { r = route(); } catch (e) { r = { page: '' }; }
-  const html = r.page === 'animal' ? animalPage(r.id) : r.page === 'log' ? logPage(r.id) : r.page === 'contacts' ? contactsPage() : r.page === 'emergency' ? emergencyPage(r.id) : r.page === 'settings' ? settingsPage() : homePage();
-  $('app').innerHTML = html + '<div class="version"><span id="syncLine"></span><br>Pets ' + APP_VERSION + '</div>';
+  const html = guest && !sync.at ? guestPage() : r.page === 'animal' ? animalPage(r.id) : r.page === 'log' ? logPage(r.id) : r.page === 'contacts' ? contactsPage() : r.page === 'emergency' ? emergencyPage(r.id) : r.page === 'settings' ? settingsPage() : homePage();
+  $('app').innerHTML = (guest ? guestBar() : '') + html + '<div class="version"><span id="syncLine"></span><br>Pets ' + APP_VERSION + '</div>';
   drawStatus();
 }
 
@@ -794,9 +848,9 @@ function shareSheet() {
 }
 
 // ---------- from a paper or a screenshot ----------
-const KEY = 'pets.claudeKey'; // on this phone only, never in pets.json
-const ownKey = () => { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
-function setKey(k) { try { if (k) localStorage.setItem(KEY, k); else localStorage.removeItem(KEY); } catch (e) { /* ignore */ } }
+const KEY = 'pets.claudeKey'; // on this device only, never in pets.json
+const ownKey = () => { try { return box.getItem(KEY) || ''; } catch (e) { return ''; } };
+function setKey(k) { try { if (k) box.setItem(KEY, k); else box.removeItem(KEY); } catch (e) { /* ignore */ } }
 // The key saved by another family app is in the signed-in person's own OneDrive.
 async function claudeKey() {
   if (!ownKey() && od.connected()) {
@@ -806,6 +860,7 @@ async function claudeKey() {
   return ownKey();
 }
 function keySheet(then) {
+  if (guest) { plainSheet('<h2 style="margin-top:0">Claude-nyckel saknas</h2><p>Lägg in nyckeln i Pets på din egen telefon först. Skriv den inte på en lånad dator.</p>'); return; }
   plainSheet('<h2 style="margin-top:0">Claude-nyckel</h2><p>Pets behöver en API-nyckel för att läsa papper och skärmbilder. Det är samma nyckel som i Abroad.</p>' +
     '<p class="soft">En ny skapas på platform.claude.com, med ett eget konto där du fyller på kredit. Sätt gärna en låg utgiftsgräns.</p><label for="key">API-nyckel</label><input type="password" id="key" autocomplete="off" placeholder="sk-ant-…">' +
     '<p class="soft">Nyckeln sparas på telefonen' + (od.connected() ? ' och i ditt eget OneDrive, där de andra familjeapparna också hittar den' : '') + '. Den delas inte med familjen.</p><p class="err" id="keyErr" role="alert"></p><button class="btn main full" id="keySave">Testa och spara</button>');
@@ -1006,7 +1061,10 @@ document.addEventListener('click', (e) => {
   const act = b.dataset.do;
   if (readOnly && /^(add|edit|feed|weigh|plan|ration|scale|import)/.test(act)) return;
   const a = find(b.dataset.id || route().id, 'animal');
-  if (act === 'login') signIn(od.cfg.signedOut ? { choose: true } : {});
+  if (act === 'login') signIn(guest || od.cfg.signedOut ? { choose: true } : {});
+  else if (act === 'guest-on') guestOn();
+  else if (act === 'guest-out') guestOut();
+  else if (act === 'guest-off') setGuest(false).then(() => location.reload());
   else if (act === 'sync') syncNow().then(render);
   else if (act === 'setup') joinSheet(true);
   else if (act === 'join') joinSheet(false);
@@ -1043,6 +1101,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('online', () => syncNow());
 
 (async function start() {
+  if (guest) await wipe({ session: false });
   const back = await od.handleRedirect().catch(() => ({ error: 'network' }));
   takeInviteHash();
   if (back && back.error && !back.silent) sync.text = back.error === 'access_denied' ? 'Inloggningen avbröts.' : 'Inloggningen gick inte att slutföra. Försök igen.';
@@ -1050,7 +1109,8 @@ window.addEventListener('online', () => syncNow());
   // The emergency view is never interrupted by a sign-in.
   if (od.connected()) syncNow().then(render);
   else if (!back && !readOnly && route().page !== 'emergency') od.maybeSilentSignIn();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Only where Pets is in use: a visit to a borrowed computer leaves nothing before the choice is made.
+  if (!guest && (od.connected() || doc.records.length) && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
 </body>

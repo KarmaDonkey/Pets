@@ -1,5 +1,5 @@
-var CACHE_NAME = 'pets-v1.2';
-var APP_SHELL = ['./', './index.html', './core.js', './onedrive.js', './weight.js', './fields.js', './import.js', './ai.js', './qr.js', './vendor/jsQR-1.4.0.js', './vendor/anthropic-sdk-1.17.0.mjs'];
+var CACHE_NAME = 'pets-v1.3';
+var APP_SHELL = ['./', './index.html', './core.js', './onedrive.js', './guest.js', './weight.js', './fields.js', './import.js', './ai.js', './qr.js', './vendor/jsQR-1.4.0.js', './vendor/anthropic-sdk-1.17.0.mjs'];
 
 self.addEventListener('install', function (e) {
   self.skipWaiting();
