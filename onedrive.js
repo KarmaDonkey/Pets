@@ -17,25 +17,27 @@ const FAMILY_PATH = '/me/drive/special/approot:/familjeappar.json:';
 
 function fail(code, status) { return Object.assign(new Error(code), { code, status }); }
 
-export function createOneDrive({ clientId, storeKey, redirectUri, app, accountHint }) {
+export function createOneDrive({ clientId, storeKey, redirectUri, app, accountHint, store = localStorage }) {
   const SILENT_KEY = storeKey + '.silentAt', SESSION = app + '.od.';
-  const blank = { refreshToken: null, account: '', displayName: '', signInExpired: false, signedOut: false, folder: null, pending: null, hadShared: false };
+  const blank = { refreshToken: null, account: '', displayName: '', signInExpired: false, signedOut: false, folder: null, pending: null, hadShared: false, savedRef: '' };
   const cfg = Object.assign({}, blank, read());
   let accessToken = null, expiry = 0, renewing = null;
 
-  function read() { try { return JSON.parse(localStorage.getItem(storeKey)) || {}; } catch (e) { return {}; } }
-  function saveCfg() { try { localStorage.setItem(storeKey, JSON.stringify(cfg)); } catch (e) { /* ignore */ } }
+  function read() { try { return JSON.parse(store.getItem(storeKey)) || {}; } catch (e) { return {}; } }
+  function saveCfg() { try { store.setItem(storeKey, JSON.stringify(cfg)); } catch (e) { /* ignore */ } }
   function b64url(bytes) { return btoa(String.fromCharCode.apply(null, bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
   function random(n) { return b64url(crypto.getRandomValues(new Uint8Array(n))); }
-  function lastSilent() { try { return Number(localStorage.getItem(SILENT_KEY)) || 0; } catch (e) { return 0; } }
+  function lastSilent() { try { return Number(store.getItem(SILENT_KEY)) || 0; } catch (e) { return 0; } }
 
   async function startLogin({ silent = false, choose = false } = {}) {
-    if (silent) { try { localStorage.setItem(SILENT_KEY, String(Date.now())); } catch (e) { return; } }
+    if (silent) { try { store.setItem(SILENT_KEY, String(Date.now())); } catch (e) { return; } }
     const verifier = random(48), state = app + '.' + random(18);
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
     sessionStorage.setItem(SESSION + 'verifier', verifier);
     sessionStorage.setItem(SESSION + 'state', state);
     sessionStorage.setItem(SESSION + 'hash', location.hash);
+    // Where nothing is stored, an invitation would otherwise be lost on the way to Microsoft.
+    if (cfg.pending) sessionStorage.setItem(SESSION + 'pending', JSON.stringify(cfg.pending));
     const p = new URLSearchParams({
       client_id: clientId, response_type: 'code', response_mode: 'query', redirect_uri: redirectUri, scope: SCOPES,
       state, code_challenge: b64url(new Uint8Array(hash)), code_challenge_method: 'S256'
@@ -68,7 +70,8 @@ export function createOneDrive({ clientId, storeKey, redirectUri, app, accountHi
     if (!code && !error) return null;
     const expected = sessionStorage.getItem(SESSION + 'state'), verifier = sessionStorage.getItem(SESSION + 'verifier');
     history.replaceState(null, '', location.pathname + (sessionStorage.getItem(SESSION + 'hash') || ''));
-    ['state', 'verifier', 'hash'].forEach((k) => sessionStorage.removeItem(SESSION + k));
+    try { cfg.pending = cfg.pending || JSON.parse(sessionStorage.getItem(SESSION + 'pending')); } catch (e) { /* ignore */ }
+    ['state', 'verifier', 'hash', 'pending'].forEach((k) => sessionStorage.removeItem(SESSION + k));
     if (!verifier || state !== expected) return { error: 'state_mismatch' };
     if (error) {
       const silent = /^(login|interaction|consent|account_selection)_required$/.test(error);
@@ -107,7 +110,7 @@ export function createOneDrive({ clientId, storeKey, redirectUri, app, accountHi
 
   async function graph(path, o = {}) {
     const headers = Object.assign({}, o.headers, { Authorization: 'Bearer ' + await token() });
-    const res = await fetch(GRAPH + path, Object.assign({}, o, { headers }));
+    const res = await fetch(GRAPH + path, Object.assign({ cache: 'no-store' }, o, { headers }));
     if (!res.ok && !(o.allow || []).includes(res.status)) throw fail('graph', res.status);
     return res;
   }
@@ -196,6 +199,9 @@ export function createOneDrive({ clientId, storeKey, redirectUri, app, accountHi
   }
   function disconnect() { Object.assign(cfg, blank, { signedOut: true }); accessToken = null; saveCfg(); }
 
-  return { cfg, saveCfg, connected: () => !!cfg.refreshToken, startLogin, handleRedirect, maybeSilentSignIn,
+  // Microsoft's own sign-out page. It says itself when the sign-out is done.
+  const logoutUrl = AUTHORITY + '/oauth2/v2.0/logout';
+
+  return { cfg, saveCfg, logoutUrl, connected: () => !!cfg.refreshToken, startLogin, handleRedirect, maybeSilentSignIn,
     findFolder, createFolder, openFolder, readJson, writeJson, readFamily, updateFamily, invite, people, disconnect };
 }

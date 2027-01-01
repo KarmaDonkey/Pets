@@ -8,9 +8,9 @@ inbjudningskoden).
 
 ## Status (2027-01-01)
 
-**v1.1 är live** (djurkort, kontakter, OneDrive, vikt, viktplan, foderlogg). **v1.2 är byggd** (lägg
-till från papper eller skärmbild). Läsningen är provad med påhittade svar, men inte mot riktiga
-Claude. Nästa steg är v1.3 (vaktinstruktioner och pärm).
+**v1.2 är live** (djurkort, kontakter, OneDrive, vikt, foderlogg, lägg till från papper eller
+skärmbild). Läsningen är ännu inte provad mot riktiga Claude. **v1.3 är byggd** (läget "Inte min
+dator"). Nästa steg är v1.4 (vaktinstruktioner och pärm).
 **Bygg inget nytt steg förrän användaren har sagt ja**, och fråga innan du publicerar till `main`.
 
 Repot är publikt. Djurens journal, ordinationer, försäkringsnummer, chipnummer, telefonnummer och
@@ -28,6 +28,8 @@ familjens restider skrivs aldrig här, bara i appen.
 - `import.js`: vad Claude ska leta efter, kontroll av svaret, vilket djur det gäller och jämförelse
   med det som finns. Utan DOM och nät.
 - `ai.js`, `vendor/anthropic-sdk`: anropet till Claude, från Abroad.
+- `guest.js`: läget "Inte min dator". Allt som Pets sparar på enheten går genom `box`. Använd aldrig
+  `localStorage` direkt.
 - `onedrive.js`: inloggning och OneDrive, från Abroad men med den gemensamma inloggningssidan.
 - `qr.js`, `vendor/jsQR`: QR-kod, ritare och läsare, från Abroad.
 - `sw.js`: nätet först, sparad kopia offline eller om nätet dröjer mer än 3 sekunder.
@@ -160,12 +162,12 @@ hunden. Därför finns det **en instruktion per grupp**, inte en per djur.
    "← Familjeappar" och brickan i Familjeappar.
 3. **v1.1 Vikt och foder (byggd):** vägning, viktplan, graf, takt och foderlogg.
 4. **v1.2 Lägg till från papper eller skärmbild (byggd)** (se nedan).
-5. **v1.3 Vaktinstruktioner och pärm:** en gemensam del och avsnitt per djur, ett vaktblad per grupp,
+5. **v1.3 "Inte min dator" (byggd):** för lånade datorer (se nedan).
+6. **v1.4 Vaktinstruktioner och pärm:** en gemensam del och avsnitt per djur, ett vaktblad per grupp,
    och hela appen som en utskrivbar pärm (se nedan). Båda sparas också som PDF i OneDrive.
-   Förslag: läget "Inte min dator" byggs som ett eget steg före det här.
    Klart i början av februari 2027.
-6. **v1.4 Journal och kalender:** journalposter, filter och `.ics`-export.
-7. **Senare:** läslänk för vakten, dokument och foton i OneDrive, AI-råd.
+7. **v1.5 Journal och kalender:** journalposter, filter och `.ics`-export.
+8. **Senare:** läslänk för vakten, dokument och foton i OneDrive, AI-råd.
 
 Datamodellen är förberedd för synk från början: varje post har id, ändringstid och
 raderingsstämpel. Synk, vikt och takt får automatiska tester.
@@ -188,7 +190,7 @@ raderingsstämpel. Synk, vikt och takt får automatiska tester.
   av appen. Hela bilden skickas till Claude, och det står i rutan innan man läser in.
 - **Papprets text** sparas på djuret (posttyp `source`) och kan tas bort. Bilden sparas inte.
 
-## Pärm (önskemål 2027-01-01, planerad till v1.3)
+## Pärm (önskemål 2027-01-01, planerad till v1.4)
 
 - **En läsbar PDF med hela appen:** djurkort med foto, kontakter, försäkring, ordinationer, vikt och
   viktplan, inlästa papper och vaktinstruktioner. Senare även journalen.
@@ -201,19 +203,24 @@ raderingsstämpel. Synk, vikt och takt får automatiska tester.
 - Bladet visar när det skapades, och appen säger till när uppgifterna har ändrats sedan dess.
 - Att avgöra: om några delar ska gå att välja bort.
 
-## Läget "Inte min dator" (gemensam regel 2027-01-01, inte byggt)
+## Läget "Inte min dator" (v1.3)
 
 Reglerna står i `konventioner/familjeappar.md` i projekt-nav, under "Nödåtkomst utan telefon".
-Förslaget är att bygga det som ett eget steg före vaktbladet, eftersom det ändrar hur appen sparar
-och loggar in. Det väntar på användarens ja. För Pets betyder det:
-- Valet görs **innan** man loggar in och syns hela tiden medan det är på.
-- Uppgifter och inloggning finns bara i minnet: inget i `localStorage`, ingen `sw.js`, ingen cache
-  och ingen sparad Claude-nyckel. Det är säkrare än att städa efteråt, för en flik kan stängas utan
-  att appen hinner städa. Bara det som behövs för att komma tillbaka från Microsoft ligger kort i
-  `sessionStorage`.
-- Ändringar som inte har hunnit till OneDrive går förlorade om fliken stängs, så appen varnar.
-- Utloggning tar bort allt som Pets har sparat och loggar även ut från Microsoft.
-- Påminnelse: använd privat fönster och svara nej på "Håll mig inloggad".
+- Valet görs **innan** man loggar in, på startsidan eller i Inställningar. En rad med "Logga ut"
+  syns hela tiden medan man är inloggad.
+- Uppgifter, inloggning och Claude-nyckel finns bara i minnet. Inget i `localStorage`, ingen `sw.js`
+  och ingen cache. I `sessionStorage` ligger valet, och under inloggningen det som behövs för att
+  komma tillbaka från Microsoft.
+- Lämnar man sidan töms den, så att bakåtknappen inte visar något. Omladdning kräver ny inloggning.
+- Utloggning tar bort allt som Pets har sparat, men rör inte de andra apparna, och går sedan till
+  Microsofts utloggning. **Valet ligger kvar tills fliken stängs**, annars skulle appen kunna logga
+  in på vanligt sätt och börja spara om man går tillbaka. Det är ett medvetet avsteg från att rensa
+  hela `sessionStorage`.
+- Ändringar sparas direkt. Har något inte hunnit till OneDrive varnar appen innan fliken stängs.
+- **Den delade mappen** hittas genom `petsFolder` i `familjeappar.json`, i personens eget OneDrive.
+  Den skrivs när en telefon med v1.3 synkar mot en delad mapp, så det måste ha hänt en gång först.
+- Det går inte att skapa familjens mapp eller lägga in en Claude-nyckel i det här läget.
+- `sw.js` registreras bara där Pets används, så ett besök på en lånad dator lämnar inget före valet.
 
 ## Gemensam inloggningssida (testad och i bruk, 2027-01-01)
 
